@@ -948,7 +948,7 @@ _papplPrinterCheckJobsNoLock(
   // only thread enumerating and can use cupsArrayGetFirst/Last...
   for (job = (pappl_job_t *)cupsArrayGetFirst(printer->active_jobs); job; job = (pappl_job_t *)cupsArrayGetNext(printer->active_jobs))
   {
-    if (job->state == IPP_JSTATE_HELD && job->hold_until && job->hold_until >= time(NULL))
+    if (job->state == IPP_JSTATE_HELD && job->hold_until && time(NULL) >= job->hold_until)
     {
       // Release job when the hold time arrives...
       _papplRWLockWrite(job);

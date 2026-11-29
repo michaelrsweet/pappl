@@ -11,6 +11,7 @@ v1.4.14 - YYYY-MM-DD
 - SECURITY-3.3: Added missing validation of the orientation-requested-default
   attribute (GHSA-prgm-7p9m-mv3x)
 - Fixed listener throttling (Issue #457)
+- Fixed job-hold-until support (Issue #459)
 
 
 v1.4.13 - 2026-11-27

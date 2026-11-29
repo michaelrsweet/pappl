@@ -1,7 +1,7 @@
 //
 // Private job header file for the Printer Application Framework
 //
-// Copyright © 2019-2023 by Michael R Sweet.
+// Copyright © 2019-2026 by Michael R Sweet.
 // Copyright © 2010-2019 by Apple Inc.
 //
 // Licensed under Apache License v2.0.  See the file "LICENSE" for more
@@ -54,6 +54,8 @@ struct _pappl_job_s			// Job data
 // Functions...
 //
 
+extern void		_papplJobCancelNoLock(pappl_job_t *job) _PAPPL_PRIVATE;
+extern void		_papplJobClose(pappl_job_t *job) _PAPPL_PRIVATE;
 extern int		_papplJobCompareActive(pappl_job_t *a, pappl_job_t *b) _PAPPL_PRIVATE;
 extern int		_papplJobCompareAll(pappl_job_t *a, pappl_job_t *b) _PAPPL_PRIVATE;
 extern int		_papplJobCompareCompleted(pappl_job_t *a, pappl_job_t *b) _PAPPL_PRIVATE;

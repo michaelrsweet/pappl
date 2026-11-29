@@ -28,6 +28,24 @@ papplJobCancel(pappl_job_t *job)	// I - Job
   _papplRWLockWrite(job->printer);
   _papplRWLockWrite(job);
 
+  _papplJobCancelNoLock(job);
+
+  _papplRWUnlock(job);
+  _papplRWUnlock(job->printer);
+}
+
+
+//
+// '_papplJobCancelNoLock()' - Cancel a job.
+//
+// This function cancels the specified job.  If the job is currently being
+// printed, it will be stopped at a convenient time (usually the end of a page)
+// so that the printer will be left in a known state.
+//
+
+void
+_papplJobCancelNoLock(pappl_job_t *job)	// I - Job
+{
   if (job->state == IPP_JSTATE_PROCESSING || (job->state == IPP_JSTATE_HELD && job->fd >= 0))
   {
     job->is_canceled = true;
@@ -46,10 +64,49 @@ papplJobCancel(pappl_job_t *job)	// I - Job
   if (!job->system->clean_time)
     job->system->clean_time = time(NULL) + 60;
 
+  _papplSystemAddEventNoLock(job->system, job->printer, job, PAPPL_EVENT_JOB_COMPLETED, NULL);
+}
+
+
+//
+// '_papplJobClose()' - Close a job and either process it or abort it.
+//
+
+void
+_papplJobClose(pappl_job_t *job)	// I - Job
+{
+  _papplRWLockWrite(job->printer);
+  _papplRWLockWrite(job);
+
+  if (!job->printer->hold_new_jobs && !(job->state_reasons & PAPPL_JREASON_JOB_HOLD_UNTIL_SPECIFIED) && job->filename)
+  {
+    // Process the job...
+    job->state = IPP_JSTATE_PENDING;
+
+    _papplSystemAddEventNoLock(job->system, job->printer, job, PAPPL_EVENT_JOB_STATE_CHANGED, NULL);
+
+    if (job->is_canceled)
+      _papplJobCancelNoLock(job);
+    else
+      _papplPrinterCheckJobsNoLock(job->printer);
+  }
+  else if (!job->filename)
+  {
+    // Abort empty job...
+    job->state     = IPP_JSTATE_ABORTED;
+    job->completed = time(NULL);
+
+    cupsArrayRemove(job->printer->active_jobs, job);
+    cupsArrayAdd(job->printer->completed_jobs, job);
+
+    _papplSystemAddEventNoLock(job->system, job->printer, job, PAPPL_EVENT_JOB_COMPLETED, "Job aborted.");
+
+    if (!job->system->clean_time)
+      job->system->clean_time = time(NULL) + 60;
+  }
+
   _papplRWUnlock(job);
   _papplRWUnlock(job->printer);
-
-  papplSystemAddEvent(job->system, job->printer, job, PAPPL_EVENT_JOB_COMPLETED, NULL);
 }
 
 
@@ -863,23 +920,8 @@ _papplJobSubmitFile(
   // Save the print file information...
   if ((job->filename = strdup(filename)) != NULL)
   {
-    if (!job->printer->hold_new_jobs && !(job->state_reasons & PAPPL_JREASON_JOB_HOLD_UNTIL_SPECIFIED))
-    {
-      // Process the job...
-      job->state = IPP_JSTATE_PENDING;
-
-      _papplSystemAddEventNoLock(job->system, job->printer, job, PAPPL_EVENT_JOB_STATE_CHANGED, NULL);
-
-      _papplRWUnlock(job);
-      _papplRWLockWrite(job->printer);
-      _papplPrinterCheckJobsNoLock(job->printer);
-      _papplRWUnlock(job->printer);
-    }
-    else
-    {
-      // Queue the job...
-      _papplRWUnlock(job);
-    }
+    _papplRWUnlock(job);
+    _papplJobClose(job);
   }
   else
   {

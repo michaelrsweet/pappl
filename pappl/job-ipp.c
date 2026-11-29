@@ -644,6 +644,7 @@ ipp_close_job(pappl_client_t *client)	// I - Client
         break;
 
     default :
+        _papplJobClose(job);
 	papplClientRespondIPP(client, IPP_STATUS_OK, NULL);
         break;
   }
@@ -777,6 +778,7 @@ ipp_send_document(
   pappl_job_t	*job = client->job;	// Job information
   ipp_attribute_t *attr;		// Current attribute
   bool		have_data;		// Do we have document data?
+  cups_array_t	*ra;			// Attributes to send in response
 
 
   // Authorize access...
@@ -838,23 +840,43 @@ ipp_send_document(
     return;
   }
 
-  if (!have_data && !job->filename)
-    job->state = IPP_JSTATE_ABORTED;
-
   // Then finish getting the document data and process things...
-  _papplRWLockWrite(client->printer);
-
-  _papplCopyAttributes(job->attrs, client->request, NULL, IPP_TAG_JOB, false);
-
-  if ((attr = ippFindAttribute(job->attrs, "document-format-detected", IPP_TAG_MIMETYPE)) != NULL)
-    job->format = ippGetString(attr, 0, NULL);
-  else if ((attr = ippFindAttribute(job->attrs, "document-format-supplied", IPP_TAG_MIMETYPE)) != NULL)
-    job->format = ippGetString(attr, 0, NULL);
-  else
-    job->format = client->printer->driver_data.format;
-
-  _papplRWUnlock(client->printer);
-
   if (have_data)
+  {
+    // Add document, which provides response...
+    _papplRWLockWrite(client->printer);
+
+    if ((attr = ippFindAttribute(job->attrs, "document-format-detected", IPP_TAG_MIMETYPE)) != NULL)
+      job->format = ippGetString(attr, 0, NULL);
+    else if ((attr = ippFindAttribute(job->attrs, "document-format-supplied", IPP_TAG_MIMETYPE)) != NULL)
+      job->format = ippGetString(attr, 0, NULL);
+    else
+      job->format = client->printer->driver_data.format;
+
+    _papplRWUnlock(client->printer);
+
     _papplJobCopyDocumentData(client, job);
+    return;
+  }
+  else
+  {
+    // Close the job...
+    _papplJobClose(job);
+  }
+
+  papplClientRespondIPP(client, IPP_STATUS_OK, NULL);
+
+  _papplRWLockRead(job);
+  ra = cupsArrayNew((cups_array_cb_t)strcmp, NULL, NULL, 0, NULL, NULL);
+  cupsArrayAdd(ra, "job-id");
+  cupsArrayAdd(ra, "job-state");
+  cupsArrayAdd(ra, "job-state-message");
+  cupsArrayAdd(ra, "job-state-reasons");
+  cupsArrayAdd(ra, "job-uri");
+
+  _papplJobCopyAttributesNoLock(job, client, ra);
+
+  cupsArrayDelete(ra);
+
+  _papplRWUnlock(job);
 }

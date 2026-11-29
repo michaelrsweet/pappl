@@ -6,6 +6,8 @@ v1.4.14 - YYYY-MM-DD
 
 - SECURITY-5.5: Fixed a hang and eventual out of memory crash with multiple
   subscriptions (GHSA-32m3-mgjc-h7cr)
+- SECURITY-3.3: Fixed validation of job creation request attribute groups that
+  allowed invalid values to get through (GHSA-p26g-8x48-74jq)
 - SECURITY-3.3: Added missing validation of the orientation-requested-default
   attribute (GHSA-prgm-7p9m-mv3x)
 - Fixed listener throttling (Issue #457)

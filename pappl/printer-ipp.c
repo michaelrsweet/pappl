@@ -3019,6 +3019,11 @@ valid_job_attributes(
       papplClientRespondIPPUnsupported(client, attr);
       valid = false;
     }
+    else if (ippGetGroupTag(attr) != IPP_TAG_OPERATION)
+    {
+      papplClientRespondIPP(client, IPP_STATUS_ERROR_BAD_REQUEST, "'%s' was provided in the wrong attribute group.", ippGetName(attr));
+      valid = false;
+    }
 
     if (ippGetBoolean(attr, 0))
       exact = true;
@@ -3031,6 +3036,11 @@ valid_job_attributes(
       papplClientRespondIPPUnsupported(client, attr);
       valid = false;
     }
+    else if (ippGetGroupTag(attr) != IPP_TAG_JOB)
+    {
+      papplClientRespondIPP(client, IPP_STATUS_ERROR_BAD_REQUEST, "'%s' was provided in the wrong attribute group.", ippGetName(attr));
+      valid = false;
+    }
   }
 
   if ((attr = ippFindAttribute(client->request, "finishings", IPP_TAG_ZERO)) != NULL)
@@ -3038,6 +3048,11 @@ valid_job_attributes(
     if (ippGetValueTag(attr) != IPP_TAG_ENUM)
     {
       papplClientRespondIPPUnsupported(client, attr);
+      valid = false;
+    }
+    else if (ippGetGroupTag(attr) != IPP_TAG_JOB)
+    {
+      papplClientRespondIPP(client, IPP_STATUS_ERROR_BAD_REQUEST, "'%s' was provided in the wrong attribute group.", ippGetName(attr));
       valid = false;
     }
     else
@@ -3074,6 +3089,11 @@ valid_job_attributes(
       papplClientRespondIPPUnsupported(client, attr);
       valid = false;
     }
+    else if (ippGetGroupTag(attr) != IPP_TAG_JOB)
+    {
+      papplClientRespondIPP(client, IPP_STATUS_ERROR_BAD_REQUEST, "'%s' was provided in the wrong attribute group.", ippGetName(attr));
+      valid = false;
+    }
     else
     {
       for (i = 0, count = ippGetCount(attr); i < count; i ++)
@@ -3103,8 +3123,12 @@ valid_job_attributes(
       papplClientRespondIPPUnsupported(client, attr);
       valid = false;
     }
-
-    if ((supported = ippFindAttribute(client->printer->attrs, "job-hold-until", IPP_TAG_KEYWORD)) != NULL && !ippContainsString(supported, ippGetString(attr, 0, NULL)))
+    else if (ippGetGroupTag(attr) != IPP_TAG_JOB)
+    {
+      papplClientRespondIPP(client, IPP_STATUS_ERROR_BAD_REQUEST, "'%s' was provided in the wrong attribute group.", ippGetName(attr));
+      valid = false;
+    }
+    else if ((supported = ippFindAttribute(client->printer->attrs, "job-hold-until", IPP_TAG_KEYWORD)) != NULL && !ippContainsString(supported, ippGetString(attr, 0, NULL)))
     {
       if (exact)
       {
@@ -3126,6 +3150,11 @@ valid_job_attributes(
       papplClientRespondIPPUnsupported(client, attr);
       valid = false;
     }
+    else if (ippGetGroupTag(attr) != IPP_TAG_JOB)
+    {
+      papplClientRespondIPP(client, IPP_STATUS_ERROR_BAD_REQUEST, "'%s' was provided in the wrong attribute group.", ippGetName(attr));
+      valid = false;
+    }
   }
 
   if ((attr = ippFindAttribute(client->request, "job-name", IPP_TAG_ZERO)) != NULL)
@@ -3135,8 +3164,15 @@ valid_job_attributes(
       papplClientRespondIPPUnsupported(client, attr);
       valid = false;
     }
-
-    ippSetGroupTag(client->request, &attr, IPP_TAG_JOB);
+    else if (ippGetGroupTag(attr) != IPP_TAG_OPERATION)
+    {
+      papplClientRespondIPP(client, IPP_STATUS_ERROR_BAD_REQUEST, "'%s' was provided in the wrong attribute group.", ippGetName(attr));
+      valid = false;
+    }
+    else
+    {
+      ippSetGroupTag(client->request, &attr, IPP_TAG_JOB);
+    }
   }
   else
   {
@@ -3150,6 +3186,11 @@ valid_job_attributes(
       papplClientRespondIPPUnsupported(client, attr);
       valid = false;
     }
+    else if (ippGetGroupTag(attr) != IPP_TAG_JOB)
+    {
+      papplClientRespondIPP(client, IPP_STATUS_ERROR_BAD_REQUEST, "'%s' was provided in the wrong attribute group.", ippGetName(attr));
+      valid = false;
+    }
   }
 
   if ((attr = ippFindAttribute(client->request, "job-sheets", IPP_TAG_ZERO)) != NULL)
@@ -3157,6 +3198,11 @@ valid_job_attributes(
     if (ippGetCount(attr) != 1 || (ippGetValueTag(attr) != IPP_TAG_NAME && ippGetValueTag(attr) != IPP_TAG_NAMELANG && ippGetValueTag(attr) != IPP_TAG_KEYWORD) || (exact && strcmp(ippGetString(attr, 0, NULL), "none")))
     {
       papplClientRespondIPPUnsupported(client, attr);
+      valid = false;
+    }
+    else if (ippGetGroupTag(attr) != IPP_TAG_JOB)
+    {
+      papplClientRespondIPP(client, IPP_STATUS_ERROR_BAD_REQUEST, "'%s' was provided in the wrong attribute group.", ippGetName(attr));
       valid = false;
     }
     else if (strcmp(ippGetString(attr, 0, NULL), "none"))
@@ -3179,12 +3225,28 @@ valid_job_attributes(
   else if (attr)
   {
     // Validate "media" size...
-    valid = valid_media_size(client, attr, exact);
+    if (ippGetGroupTag(attr) != IPP_TAG_JOB)
+    {
+      papplClientRespondIPP(client, IPP_STATUS_ERROR_BAD_REQUEST, "'%s' was provided in the wrong attribute group.", ippGetName(attr));
+      valid = false;
+    }
+    else
+    {
+      valid = valid_media_size(client, attr, exact);
+    }
   }
   else if (media_col)
   {
     // Validate "media-col"...
-    valid = valid_media_col(client, media_col, exact);
+    if (ippGetGroupTag(media_col) != IPP_TAG_JOB)
+    {
+      papplClientRespondIPP(client, IPP_STATUS_ERROR_BAD_REQUEST, "'%s' was provided in the wrong attribute group.", ippGetName(media_col));
+      valid = false;
+    }
+    else
+    {
+      valid = valid_media_col(client, media_col, exact);
+    }
   }
 
   if ((attr = ippFindAttribute(client->request, "multiple-document-handling", IPP_TAG_ZERO)) != NULL)
@@ -3192,6 +3254,11 @@ valid_job_attributes(
     if (ippGetCount(attr) != 1 || ippGetValueTag(attr) != IPP_TAG_KEYWORD)
     {
       papplClientRespondIPPUnsupported(client, attr);
+      valid = false;
+    }
+    else if (ippGetGroupTag(attr) != IPP_TAG_JOB)
+    {
+      papplClientRespondIPP(client, IPP_STATUS_ERROR_BAD_REQUEST, "'%s' was provided in the wrong attribute group.", ippGetName(attr));
       valid = false;
     }
     else if (strcmp(ippGetString(attr, 0, NULL), "separate-documents-uncollated-copies") && strcmp(ippGetString(attr, 0, NULL), "separate-documents-collated-copies"))
@@ -3214,6 +3281,11 @@ valid_job_attributes(
     if (ippGetCount(attr) != 1 || ippGetValueTag(attr) != IPP_TAG_ENUM)
     {
       papplClientRespondIPPUnsupported(client, attr);
+      valid = false;
+    }
+    else if (ippGetGroupTag(attr) != IPP_TAG_JOB)
+    {
+      papplClientRespondIPP(client, IPP_STATUS_ERROR_BAD_REQUEST, "'%s' was provided in the wrong attribute group.", ippGetName(attr));
       valid = false;
     }
     else if (ippGetInteger(attr, 0) < IPP_ORIENT_PORTRAIT || ippGetInteger(attr, 0) > IPP_ORIENT_NONE)
@@ -3241,6 +3313,11 @@ valid_job_attributes(
       papplClientRespondIPPUnsupported(client, attr);
       valid = false;
     }
+    else if (ippGetGroupTag(attr) != IPP_TAG_JOB)
+    {
+      papplClientRespondIPP(client, IPP_STATUS_ERROR_BAD_REQUEST, "'%s' was provided in the wrong attribute group.", ippGetName(attr));
+      valid = false;
+    }
   }
 
   if ((attr = ippFindAttribute(client->request, "print-color-mode", IPP_TAG_ZERO)) != NULL)
@@ -3251,6 +3328,11 @@ valid_job_attributes(
     if (ippGetCount(attr) != 1 || ippGetValueTag(attr) != IPP_TAG_KEYWORD)
     {
       papplClientRespondIPPUnsupported(client, attr);
+      valid = false;
+    }
+    else if (ippGetGroupTag(attr) != IPP_TAG_JOB)
+    {
+      papplClientRespondIPP(client, IPP_STATUS_ERROR_BAD_REQUEST, "'%s' was provided in the wrong attribute group.", ippGetName(attr));
       valid = false;
     }
     else if (!(value & client->printer->driver_data.color_supported))
@@ -3273,6 +3355,11 @@ valid_job_attributes(
     if (ippGetCount(attr) != 1 || ippGetValueTag(attr) != IPP_TAG_KEYWORD)
     {
       papplClientRespondIPPUnsupported(client, attr);
+      valid = false;
+    }
+    else if (ippGetGroupTag(attr) != IPP_TAG_JOB)
+    {
+      papplClientRespondIPP(client, IPP_STATUS_ERROR_BAD_REQUEST, "'%s' was provided in the wrong attribute group.", ippGetName(attr));
       valid = false;
     }
     else if (!_papplContentValue(ippGetString(attr, 0, NULL)))
@@ -3299,6 +3386,11 @@ valid_job_attributes(
       papplClientRespondIPPUnsupported(client, attr);
       valid = false;
     }
+    else if (ippGetGroupTag(attr) != IPP_TAG_JOB)
+    {
+      papplClientRespondIPP(client, IPP_STATUS_ERROR_BAD_REQUEST, "'%s' was provided in the wrong attribute group.", ippGetName(attr));
+      valid = false;
+    }
     else if (client->printer->driver_data.darkness_supported == 0)
     {
       if (exact)
@@ -3321,6 +3413,11 @@ valid_job_attributes(
       papplClientRespondIPPUnsupported(client, attr);
       valid = false;
     }
+    else if (ippGetGroupTag(attr) != IPP_TAG_JOB)
+    {
+      papplClientRespondIPP(client, IPP_STATUS_ERROR_BAD_REQUEST, "'%s' was provided in the wrong attribute group.", ippGetName(attr));
+      valid = false;
+    }
   }
 
   if ((attr = ippFindAttribute(client->request, "print-scaling", IPP_TAG_ZERO)) != NULL)
@@ -3328,6 +3425,11 @@ valid_job_attributes(
     if (ippGetCount(attr) != 1 || ippGetValueTag(attr) != IPP_TAG_KEYWORD || !_papplScalingValue(ippGetString(attr, 0, NULL)))
     {
       papplClientRespondIPPUnsupported(client, attr);
+      valid = false;
+    }
+    else if (ippGetGroupTag(attr) != IPP_TAG_JOB)
+    {
+      papplClientRespondIPP(client, IPP_STATUS_ERROR_BAD_REQUEST, "'%s' was provided in the wrong attribute group.", ippGetName(attr));
       valid = false;
     }
   }
@@ -3339,6 +3441,11 @@ valid_job_attributes(
     if (ippGetCount(attr) != 1 || ippGetValueTag(attr) != IPP_TAG_INTEGER)
     {
       papplClientRespondIPPUnsupported(client, attr);
+      valid = false;
+    }
+    else if (ippGetGroupTag(attr) != IPP_TAG_JOB)
+    {
+      papplClientRespondIPP(client, IPP_STATUS_ERROR_BAD_REQUEST, "'%s' was provided in the wrong attribute group.", ippGetName(attr));
       valid = false;
     }
     else if (value < client->printer->driver_data.speed_supported[0] || value > client->printer->driver_data.speed_supported[1] || client->printer->driver_data.speed_supported[1] == 0)
@@ -3367,6 +3474,11 @@ valid_job_attributes(
     if (ippGetCount(attr) != 1 || ippGetValueTag(attr) != IPP_TAG_RESOLUTION || units != IPP_RES_PER_INCH)
     {
       papplClientRespondIPPUnsupported(client, attr);
+      valid = false;
+    }
+    else if (ippGetGroupTag(attr) != IPP_TAG_JOB)
+    {
+      papplClientRespondIPP(client, IPP_STATUS_ERROR_BAD_REQUEST, "'%s' was provided in the wrong attribute group.", ippGetName(attr));
       valid = false;
     }
     else
@@ -3401,6 +3513,11 @@ valid_job_attributes(
     if (ippGetCount(attr) != 1 || ippGetValueTag(attr) != IPP_TAG_KEYWORD)
     {
       papplClientRespondIPPUnsupported(client, attr);
+      valid = false;
+    }
+    else if (ippGetGroupTag(attr) != IPP_TAG_JOB)
+    {
+      papplClientRespondIPP(client, IPP_STATUS_ERROR_BAD_REQUEST, "'%s' was provided in the wrong attribute group.", ippGetName(attr));
       valid = false;
     }
     else if (!(value & client->printer->driver_data.sides_supported))

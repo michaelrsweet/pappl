@@ -4,6 +4,8 @@ Changes in PAPPL
 v1.4.14 - YYYY-MM-DD
 --------------------
 
+- SECURITY-5.5: Fixed a hang and eventual out of memory crash with multiple
+  subscriptions (GHSA-32m3-mgjc-h7cr)
 - Fixed listener throttling (Issue #457)
 
 

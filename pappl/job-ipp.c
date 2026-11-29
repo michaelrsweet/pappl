@@ -1572,6 +1572,13 @@ ipp_send_document(
     return;
   }
 
+  if (job->state > IPP_JSTATE_HELD)
+  {
+    papplClientRespondIPP(client, IPP_STATUS_ERROR_NOT_POSSIBLE, "Job is no longer open.");
+    _papplClientFlushDocumentData(client);
+    return;
+  }
+
   // See if we already have a document for this job or the job has already
   // in a non-pending state...
   have_data = _papplClientHaveDocumentData(client);

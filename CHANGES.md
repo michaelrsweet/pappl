@@ -13,6 +13,7 @@ v1.4.14 - YYYY-MM-DD
 - Fixed listener throttling (Issue #457)
 - Fixed Send-Document requests containing an empty document (Issue #458)
 - Fixed job-hold-until support (Issue #459)
+- Fixed Send-Document requests against closed jobs.
 
 
 v1.4.13 - 2026-11-27

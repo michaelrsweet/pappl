@@ -252,6 +252,8 @@ _papplSubscriptionIPPCreate(
       // subscription for an internal reason...
       ippAddInteger(client->response, IPP_TAG_SUBSCRIPTION, IPP_TAG_ENUM, "notify-status-code", IPP_STATUS_ERROR_INTERNAL);
     }
+
+    attr = ippGetNextAttribute(client->request);
   }
 
   // If we weren't able to create all of the requested subscriptions, return an

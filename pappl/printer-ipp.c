@@ -1094,8 +1094,18 @@ _papplPrinterSetAttributes(
     }
     else if (!strcmp(name, "orientation-requested-default"))
     {
-      driver_data.orient_default = (ipp_orient_t)ippGetInteger(rattr, 0);
-      do_defaults = true;
+      intvalue = ippGetInteger(rattr, 0);
+
+      if (intvalue < IPP_ORIENT_PORTRAIT || intvalue > IPP_ORIENT_NONE)
+      {
+        papplClientRespondIPP(client, IPP_STATUS_ERROR_ATTRIBUTES_OR_VALUES, "Unsupported \"orientation-requested-default\" value '%d'.", intvalue);
+        papplClientRespondIPPUnsupported(client, rattr);
+      }
+      else
+      {
+        driver_data.orient_default = (ipp_orient_t)intvalue;
+        do_defaults                = true;
+      }
     }
     else if (!strcmp(name, "output-bin-default"))
     {

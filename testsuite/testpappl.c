@@ -3837,6 +3837,53 @@ test_client(pappl_system_t *system)	// I - System
 
   _papplTestEnd(true);
 
+  // Empty Send-Document
+  _papplTestBegin("client: Empty Send-Document");
+
+  request = ippNewRequest(IPP_OP_CREATE_JOB);
+  ippAddString(request, IPP_TAG_OPERATION, IPP_CONST_TAG(IPP_TAG_URI), "printer-uri", NULL, "ipp://localhost/ipp/print");
+  ippAddString(request, IPP_TAG_OPERATION, IPP_TAG_NAME, "requesting-user-name", NULL, cupsGetUser());
+  ippAddString(request, IPP_TAG_OPERATION, IPP_CONST_TAG(IPP_TAG_NAME), "job-name", NULL, "Client Test Empty Send-Document");
+
+  response = cupsDoRequest(http, request, "/ipp/print");
+  job_id   = ippGetInteger(ippFindAttribute(response, "job-id", IPP_TAG_INTEGER), 0);
+  ippDelete(response);
+
+  if (cupsGetError() >= IPP_STATUS_ERROR_BAD_REQUEST)
+  {
+    _papplTestEndMessage(false, "%s", cupsGetErrorString());
+    goto done;
+  }
+  else if (job_id == 0)
+  {
+    _papplTestEndMessage(false, "No job-id");
+    goto done;
+  }
+
+  request = ippNewRequest(IPP_OP_SEND_DOCUMENT);
+  ippAddString(request, IPP_TAG_OPERATION, IPP_CONST_TAG(IPP_TAG_URI), "printer-uri", NULL, "ipp://localhost/ipp/print");
+  ippAddInteger(request, IPP_TAG_OPERATION, IPP_TAG_INTEGER, "job-id", job_id);
+  ippAddString(request, IPP_TAG_OPERATION, IPP_TAG_NAME, "requesting-user-name", NULL, cupsGetUser());
+  ippAddString(request, IPP_TAG_OPERATION, IPP_CONST_TAG(IPP_TAG_MIMETYPE), "document-format", NULL, "application/octet-stream");
+  ippAddBoolean(request, IPP_TAG_OPERATION, "last-document", 1);
+
+  response = cupsDoRequest(http, request, "/ipp/print");
+  job_state = (ipp_jstate_t)ippGetInteger(ippFindAttribute(response, "job-state", IPP_TAG_ENUM), 0);
+  ippDelete(response);
+
+  if (cupsGetError() >= IPP_STATUS_ERROR_BAD_REQUEST)
+  {
+    _papplTestEndMessage(false, "%s", cupsGetErrorString());
+    goto done;
+  }
+  else if (job_state != IPP_JSTATE_ABORTED)
+  {
+    _papplTestEndMessage(false, "Got job-state %s, expected aborted", ippEnumString("job-state", (int)job_state));
+    goto done;
+  }
+
+  _papplTestEnd(true);
+
   // Get event notifications...
   _papplTestBegin("client: Get-Notifications");
 

@@ -1101,6 +1101,7 @@ ipp_close_job(pappl_client_t *client)	// I - Client
         break;
 
     default :
+        _papplJobClose(job);
 	papplClientRespondIPP(client, IPP_STATUS_OK, NULL);
         break;
   }
@@ -1556,6 +1557,7 @@ ipp_send_document(
   bool		last_document,		// "last-document" value
 		have_data;		// Do we have document data?
   const char	*format = NULL;		// Format of document data
+  cups_array_t	*ra;			// Requested attributes
 
 
   // Authorize access...
@@ -1619,18 +1621,34 @@ ipp_send_document(
     return;
   }
 
-  if (!have_data && job->num_documents == 0)
-    job->state = IPP_JSTATE_ABORTED;
-
   // Then finish getting the document data and process things...
-  _papplRWLockWrite(client->printer);
-
-//  _papplCopyAttributes(job->attrs, client->request, NULL, IPP_TAG_JOB, false);
-
-  _papplRWUnlock(client->printer);
-
   if (have_data)
+  {
+    // Add document, which provides response...
     _papplJobCopyDocumentData(client, job, format, last_document);
+    return;
+  }
+  else if (last_document || job->num_documents == 0)
+  {
+    // Close the job...
+    _papplJobClose(job);
+  }
+
+  papplClientRespondIPP(client, IPP_STATUS_OK, NULL);
+
+  _papplRWLockRead(job);
+  ra = cupsArrayNew((cups_array_cb_t)strcmp, NULL, NULL, 0, NULL, NULL);
+  cupsArrayAdd(ra, "job-id");
+  cupsArrayAdd(ra, "job-state");
+  cupsArrayAdd(ra, "job-state-message");
+  cupsArrayAdd(ra, "job-state-reasons");
+  cupsArrayAdd(ra, "job-uri");
+
+  _papplJobCopyAttributesNoLock(job, client, ra, /*include_status*/true);
+
+  cupsArrayDelete(ra);
+
+  _papplRWUnlock(job);
 }
 
 

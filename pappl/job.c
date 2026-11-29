@@ -65,6 +65,80 @@ _papplJobCancelNoLock(pappl_job_t *job)	// I - Job
 
 
 //
+// '_papplJobClose()' - Close a job and either process it or abort it.
+//
+
+void
+_papplJobClose(pappl_job_t *job)	// I - Job
+{
+  pappl_event_t	event = PAPPL_EVENT_JOB_STATE_CHANGED;
+					// Job notification event
+
+
+  _papplRWLockWrite(job->printer);
+  _papplRWLockWrite(job);
+
+  if (!job->printer->hold_new_jobs && !(job->state_reasons & PAPPL_JREASON_JOB_HOLD_UNTIL_SPECIFIED) && job->num_documents > 0)
+  {
+    // Process the job...
+    job->state = IPP_JSTATE_PENDING;
+
+    if (job->printer->output_devices)
+    {
+      job->state_reasons |= PAPPL_JREASON_JOB_FETCHABLE;
+      event              = PAPPL_EVENT_JOB_FETCHABLE;
+    }
+    else if (job->printer->proxy_infra_uri && ippFindAttribute(job->attrs, "parent-job-id", IPP_TAG_INTEGER))
+    {
+      cupsMutexLock(&job->proxy_mutex);
+
+      if (!job->proxy_http)
+      {
+	char	resource[1024];		// Resource path
+
+	job->proxy_http = _papplPrinterConnectProxyNoLock(job->printer, resource, sizeof(resource));
+
+	free(job->proxy_resource);
+	if (job->proxy_http)
+	  job->proxy_resource = strdup(resource);
+	else
+	  job->proxy_resource = NULL;
+      }
+
+      if (job->proxy_http && job->proxy_resource)
+	_papplPrinterUpdateProxyJobNoLock(job->printer, job);
+
+      cupsMutexUnlock(&job->proxy_mutex);
+    }
+
+    _papplSystemAddEventNoLock(job->system, job->printer, job, event, NULL);
+
+    if (job->is_canceled)
+      _papplJobCancelNoLock(job);
+    else
+      _papplPrinterCheckJobsNoLock(job->printer);
+  }
+  else if (job->num_documents == 0)
+  {
+    // Abort empty job...
+    job->state     = IPP_JSTATE_ABORTED;
+    job->completed = time(NULL);
+
+    cupsArrayRemove(job->printer->active_jobs, job);
+    cupsArrayAdd(job->printer->completed_jobs, job);
+
+    _papplSystemAddEventNoLock(job->system, job->printer, job, PAPPL_EVENT_JOB_COMPLETED, "Job aborted.");
+
+    if (!job->system->clean_time)
+      job->system->clean_time = time(NULL) + 60;
+  }
+
+  _papplRWUnlock(job);
+  _papplRWUnlock(job->printer);
+}
+
+
+//
 // '_papplJobCreate()' - Create a new/existing job object.
 //
 
@@ -942,8 +1016,6 @@ _papplJobSubmitFile(
   if ((doc->filename = strdup(filename)) != NULL && (doc->format = strdup(format)) != NULL)
   {
     ipp_attribute_t	*attr;		// Attribute
-    pappl_event_t	event = PAPPL_EVENT_JOB_STATE_CHANGED;
-					// Job notification event
 
     doc->attrs = ippNew();
     _papplCopyAttributes(doc->attrs, attrs, /*ra*/NULL, IPP_TAG_DOCUMENT, false);
@@ -969,52 +1041,10 @@ _papplJobSubmitFile(
 
     job->num_documents ++;
 
-    if (!job->printer->hold_new_jobs && !(job->state_reasons & PAPPL_JREASON_JOB_HOLD_UNTIL_SPECIFIED) && last_document)
-    {
-      // Process the job...
-      job->state = IPP_JSTATE_PENDING;
-
-      if (job->printer->output_devices)
-      {
-        job->state_reasons |= PAPPL_JREASON_JOB_FETCHABLE;
-        event              = PAPPL_EVENT_JOB_FETCHABLE;
-      }
-      else if (job->printer->proxy_infra_uri && ippFindAttribute(job->attrs, "parent-job-id", IPP_TAG_INTEGER))
-      {
-	cupsMutexLock(&job->proxy_mutex);
-
-        if (!job->proxy_http)
-        {
-	  char	resource[1024];		// Resource path
-
-          job->proxy_http = _papplPrinterConnectProxyNoLock(job->printer, resource, sizeof(resource));
-
-	  free(job->proxy_resource);
-	  if (job->proxy_http)
-	    job->proxy_resource = strdup(resource);
-	  else
-	    job->proxy_resource = NULL;
-	}
-
-	if (job->proxy_http && job->proxy_resource)
-          _papplPrinterUpdateProxyJobNoLock(job->printer, job);
-
-	cupsMutexUnlock(&job->proxy_mutex);
-      }
-
-      _papplSystemAddEventNoLock(job->system, job->printer, job, event, NULL);
-
-      _papplRWUnlock(job);
-      _papplRWLockWrite(job->printer);
-      if (job->is_canceled)
-        _papplJobCancelNoLock(job);
-      else
-        _papplPrinterCheckJobsNoLock(job->printer);
-      _papplRWUnlock(job->printer);
-      return;
-    }
-
     _papplRWUnlock(job);
+
+    if (last_document)
+      _papplJobClose(job);
     return;
   }
 

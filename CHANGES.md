@@ -12,6 +12,8 @@ v1.4.14 - YYYY-MM-DD
   attribute (GHSA-prgm-7p9m-mv3x)
 - Fixed listener throttling (Issue #457)
 - Fixed Send-Document requests containing an empty document (Issue #458)
+- Fixed `papplSystemSetHostName` changing the OS host name when listening on a
+  specific host name (Issue #460)
 - Fixed job-hold-until support (Issue #459)
 - Fixed Send-Document requests against closed jobs.
 

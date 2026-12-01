@@ -1905,6 +1905,7 @@ papplSystemSetHostName(
 {
   pappl_host_name_cb_t	cb;		// Host name callback, if any
   void			*cbdata;	// Callback data
+  bool			is_listenhost;	// Listening on a specific host name?
 
 
   if (system)
@@ -1913,12 +1914,15 @@ papplSystemSetHostName(
 
     _papplSystemSetHostNameNoLock(system, value);
 
-    cb     = system->host_name_cb;
-    cbdata = system->host_name_cbdata;
+    cb            = system->host_name_cb;
+    cbdata        = system->host_name_cbdata;
+    is_listenhost = system->is_listenhost;
 
     _papplRWUnlock(system);
 
-    if (value)
+    // The host name is fixed when listening on a specific host name, so don't
+    // touch the OS host name (or report a change) in that case (Issue #460)
+    if (value && !is_listenhost)
     {
       if (cb)
       {

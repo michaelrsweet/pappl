@@ -2374,8 +2374,8 @@ papplSystemSetMaxImageSize(
   _papplRWLockWrite(system);
 
   system->max_image_size   = max_size;
-  system->max_image_width  = max_width == 0 ? 16384 : max_width;
-  system->max_image_height = max_height == 0 ? 16384 : max_height;
+  system->max_image_width  = max_width <= 0 ? 16384 : max_width;
+  system->max_image_height = max_height <= 0 ? 16384 : max_height;
 
   _papplSystemConfigChanged(system);
 

@@ -101,7 +101,7 @@ papplJobFilterImage(
 			*pixline,	// Pointer to start of current line
 			*pixptr,	// Pointer into image
 			*pixend;	// End of image
-  int			pixel0,		// Temporary pixel value
+  long			pixel0,		// Temporary pixel value
 			pixel1,		// ...
 			img_width,	// Rotated image width
 			img_height,	// Rotated image height
@@ -112,8 +112,8 @@ papplJobFilterImage(
 			y,		// Y position
 			ysize,		// Scaled height
 			ystart,		// Y start position
-			yend;		// Y end position
-  int			xdir,		// X direction
+			yend,		// Y end position
+			xdir,		// X direction
 			xerr,		// X error accumulator
 			xmod,		// X modulus
 			xstep,		// X step
@@ -123,6 +123,10 @@ papplJobFilterImage(
 			ydir;		// Y direction
   unsigned		copy;		// Current copy
 
+
+  // Range check input...
+  if (!job || !device || !options || !pixels || width < 1 || width > 65535 || height < 1 || height > 65535 || (depth != 1 && depth != 3) || ppi < 0)
+    return (false);
 
   // Images contain a single page/impression...
   if (options->print_scaling == PAPPL_SCALING_FILL)
@@ -167,13 +171,7 @@ papplJobFilterImage(
 
   if (options->print_scaling == PAPPL_SCALING_AUTO || options->print_scaling == PAPPL_SCALING_AUTO_FIT)
   {
-    if (ppi <= 0)
-    {
-      // No resolution information, so just force scaling the image to fit/fill
-      xsize = iwidth + 1;
-      ysize = iheight + 1;
-    }
-    else if (options->orientation_requested == IPP_ORIENT_PORTRAIT || options->orientation_requested == IPP_ORIENT_REVERSE_PORTRAIT)
+    if (options->orientation_requested == IPP_ORIENT_PORTRAIT || options->orientation_requested == IPP_ORIENT_REVERSE_PORTRAIT)
     {
       xsize = width * options->printer_resolution[0] / ppi;
       ysize = height * options->printer_resolution[1] / ppi;
@@ -184,7 +182,7 @@ papplJobFilterImage(
       ysize = width * options->printer_resolution[1] / ppi;
     }
 
-    if (xsize > iwidth || ysize > iheight)
+    if (ppi <= 0 || xsize > iwidth || ysize > iheight)
     {
       // Scale to fit/fill based on "print-scaling" and margins...
       if (options->print_scaling == PAPPL_SCALING_AUTO && options->media.bottom_margin == 0 && options->media.left_margin == 0 && options->media.right_margin == 0 && options->media.top_margin == 0)
@@ -197,6 +195,8 @@ papplJobFilterImage(
       // Do no scaling...
       options->print_scaling = PAPPL_SCALING_NONE;
     }
+
+    papplLogJob(job, PAPPL_LOGLEVEL_INFO, "Auto-scaling: %s", _papplScalingString(options->print_scaling));
   }
   else if (options->print_scaling == PAPPL_SCALING_NONE && ppi <= 0)
   {
@@ -225,7 +225,7 @@ papplJobFilterImage(
 	{
 	  // Fit/fill
 	  xsize = iwidth;
-	  ysize = xsize * height / width;
+	  ysize = xsize * (long)height / (long)width;
 
 	  if ((ysize > iheight && options->print_scaling == PAPPL_SCALING_FIT) || (ysize < iheight && options->print_scaling == PAPPL_SCALING_FILL))
 	  {
@@ -317,6 +317,16 @@ papplJobFilterImage(
         break;
   }
 
+  if (xsize < 1)
+    xsize = 1;
+  else if (xsize > INT_MAX)
+    xsize = INT_MAX;
+
+  if (ysize < 1)
+    ysize = 1;
+  else if (ysize > INT_MAX)
+    ysize = INT_MAX;
+
   // Don't rotate in the driver...
   options->orientation_requested = IPP_ORIENT_PORTRAIT;
 
@@ -337,8 +347,8 @@ papplJobFilterImage(
   if (yend > (int)options->header.cupsHeight)
     yend = (int)options->header.cupsHeight;
 
-  papplLogJob(job, PAPPL_LOGLEVEL_DEBUG, "xsize=%d, xstart=%d, xend=%d, xdir=%d, xmod=%d, xstep=%d", xsize, xstart, xend, xdir, xmod, xstep);
-  papplLogJob(job, PAPPL_LOGLEVEL_DEBUG, "ysize=%d, ystart=%d, yend=%d, ydir=%d, ymod=%d, ystep=%d", ysize, ystart, yend, ydir, ymod, ystep);
+  papplLogJob(job, PAPPL_LOGLEVEL_DEBUG, "xsize=%ld, xstart=%ld, xend=%ld, xdir=%ld, xmod=%ld, xstep=%ld", xsize, xstart, xend, xdir, xmod, xstep);
+  papplLogJob(job, PAPPL_LOGLEVEL_DEBUG, "ysize=%ld, ystart=%ld, yend=%ld, ydir=%ld, ymod=%ld, ystep=%ld", ysize, ystart, yend, ydir, ymod, ystep);
 
   papplPrinterGetDriverData(papplJobGetPrinter(job), &driver_data);
 
@@ -383,7 +393,7 @@ papplJobFilterImage(
     {
       if (!(driver_data.rwriteline_cb)(job, options, device, (unsigned)y, line))
       {
-	papplLogJob(job, PAPPL_LOGLEVEL_ERROR, "Unable to write raster line %u.", y);
+	papplLogJob(job, PAPPL_LOGLEVEL_ERROR, "Unable to write raster line %ld.", y);
 	goto abort_job;
       }
     }
@@ -542,7 +552,7 @@ papplJobFilterImage(
 
       if (!(driver_data.rwriteline_cb)(job, options, device, (unsigned)y, line))
       {
-	papplLogJob(job, PAPPL_LOGLEVEL_ERROR, "Unable to write raster line %u.", y);
+	papplLogJob(job, PAPPL_LOGLEVEL_ERROR, "Unable to write raster line %ld.", y);
 	goto abort_job;
       }
 
@@ -557,11 +567,11 @@ papplJobFilterImage(
 
     // Trailing blank space...
     memset(line, white, header->cupsBytesPerLine);
-    for (; y < (int)header->cupsHeight; y ++)
+    for (; y < (long)header->cupsHeight; y ++)
     {
       if (!(driver_data.rwriteline_cb)(job, options, device, (unsigned)y, line))
       {
-	papplLogJob(job, PAPPL_LOGLEVEL_ERROR, "Unable to write raster line %u.", y);
+	papplLogJob(job, PAPPL_LOGLEVEL_ERROR, "Unable to write raster line %ld.", y);
 	goto abort_job;
       }
     }

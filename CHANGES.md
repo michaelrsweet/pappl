@@ -10,6 +10,8 @@ v1.4.14 - YYYY-MM-DD
   allowed invalid values to get through (GHSA-p26g-8x48-74jq)
 - SECURITY-3.3: Added missing validation of the orientation-requested-default
   attribute (GHSA-prgm-7p9m-mv3x)
+- SECURITY-3.3: Fixed scaled image printing issues (GHSA-hhfj-7q47-59jw,
+  GHSA-rwq7-c3hf-6q2g)
 - Fixed listener throttling (Issue #457)
 - Fixed Send-Document requests containing an empty document (Issue #458)
 - Fixed job-hold-until support (Issue #459)

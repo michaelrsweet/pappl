@@ -4,7 +4,7 @@ on:
   push:
     branches: [ master, v1.4.x ]
   pull_request:
-    branches: [ master, v1.4.x ]
+    branches: [ master ]
   workflow_dispatch:
 
 jobs:
@@ -14,21 +14,42 @@ jobs:
 
     steps:
     - name: Checkout PAPPL sources
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
     - name: Update build environment
       run: sudo apt-get update --fix-missing -y
     - name: Install prerequisites
-      run: sudo apt-get install -y avahi-daemon cppcheck libavahi-client-dev libcups2-dev libgnutls28-dev libjpeg-dev libpam-dev libpng-dev libusb-1.0-0-dev zlib1g-dev
+      run: sudo apt-get install -y avahi-daemon cppcheck libavahi-client-dev libjpeg-dev libpam-dev libpng-dev libssl-dev libusb-1.0-0-dev zlib1g-dev
+    - name: Checkout libcups3
+      uses: actions/checkout@v7
+      with:
+        repository: OpenPrinting/libcups
+        path: libcups
+        submodules: recursive
+    - name: Configure libcups3
+      run: cd libcups; ./configure --enable-debug --disable-shared
+    - name: Build/Install libcups3
+      run: cd libcups; make && sudo make install
     - name: Configure PAPPL
       env:
         CC: /usr/bin/gcc
-      run: ./configure --enable-debug --enable-maintainer
+      run: ./configure --enable-debug --enable-debug-printfs --enable-maintainer --with-sanitizer=address
     - name: Build PAPPL
       run: make
     - name: Test PAPPL
       env:
         ASAN_OPTIONS: leak_check_at_exit=false
-      run: make test || cat testsuite/test*.log
+      run: make test
+    - name: Upload Test Results
+      uses: actions/upload-artifact@v7
+      if: ${{ !cancelled() }}
+      with:
+        name: linux-test-results
+        path: |
+          testsuite/test*.log
+          testsuite/testpappl.output/*
+          testsuite/testpappl.spool/*
+          testsuite/testpappl.state
+          testsuite/testqrcode.html
     - name: Run Clang Static Analyzer
       run: cd pappl && make CC=clang "GHA_ERROR=::error::" clang
     - name: Run cppcheck
@@ -40,15 +61,36 @@ jobs:
 
     steps:
     - name: Checkout PAPPL sources
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
     - name: Install Prerequisites
-      run: brew install cppcheck libjpeg libpng libusb openssl@3
+      run: brew install cppcheck libjpeg
+    - name: Checkout libcups3
+      uses: actions/checkout@v7
+      with:
+        repository: OpenPrinting/libcups
+        path: libcups
+        submodules: recursive
+    - name: Configure libcups3
+      run: cd libcups; ./configure --enable-debug --disable-shared
+    - name: Build/Install libcups3
+      run: cd libcups; make && sudo make install
     - name: Configure PAPPL
-      run: ./configure --enable-debug --enable-maintainer --with-sanitizer=address
+      run: ./configure --enable-debug --enable-debug-printfs --enable-maintainer
     - name: Build PAPPL
       run: make
     - name: Test PAPPL
-      run: make test || cat testsuite/test*.log
+      run: make test
+    - name: Upload Test Results
+      uses: actions/upload-artifact@v7
+      if: ${{ !cancelled() }}
+      with:
+        name: macos-test-results
+        path: |
+          testsuite/test*.log
+          testsuite/testpappl.output/*
+          testsuite/testpappl.spool/*
+          testsuite/testpappl.state
+          /Library/Logs/CrashReporter/test*.ips
     - name: Run Clang Static Analyzer
       run: cd pappl && make "GHA_ERROR=::error::" clang
 
@@ -57,13 +99,23 @@ jobs:
     runs-on: windows-latest
 
     steps:
-    - uses: actions/checkout@v4
-    - name: setup-msbuild
-      uses: microsoft/setup-msbuild@v1.0.2
-    - name: nuget restore
+    - name: Checkout PAPPL sources
+      uses: actions/checkout@v7
+    - name: Setup msbuild
+      uses: microsoft/setup-msbuild@v3.0.0
+    - name: Restore NuGet packages
       run: cd vcnet; nuget restore pappl.sln
-    - name: msbuild
+    - name: Build PAPPL
       run: cd vcnet; msbuild pappl.sln
-    - name: test
+    - name: Test PAPPL
       run: cd vcnet; ./copy-dlls.bat x64\Debug; cd x64\Debug; ./testpappl -c -l testpappl.log -o testpappl.output -t api,client,pwg-raster
-
+    - name: Upload Test Results
+      uses: actions/upload-artifact@v7
+      if: ${{ !cancelled() }}
+      with:
+        name: windows-test-results
+        path: |
+          testsuite/test*.log
+          testsuite/testpappl.output/*
+          testsuite/testpappl.spool/*
+          testsuite/testpappl.state

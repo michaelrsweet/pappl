@@ -159,6 +159,13 @@ papplJobFilterImage(
     }
   }
 
+  if (ppi <= 0)
+  {
+    // Force a default PPI value of 200, which fits a typical 1080p sized
+    // screenshot on a standard letter/A4 page.
+    ppi = 200;
+  }
+
   if (options->print_scaling == PAPPL_SCALING_AUTO || options->print_scaling == PAPPL_SCALING_AUTO_FIT)
   {
     if (options->orientation_requested == IPP_ORIENT_PORTRAIT || options->orientation_requested == IPP_ORIENT_REVERSE_PORTRAIT)
@@ -172,7 +179,7 @@ papplJobFilterImage(
       ysize = width * options->printer_resolution[1] / ppi;
     }
 
-    if (ppi <= 0 || xsize > iwidth || ysize > iheight)
+    if (xsize > iwidth || ysize > iheight)
     {
       // Scale to fit/fill based on "print-scaling" and margins...
       if (options->print_scaling == PAPPL_SCALING_AUTO && options->media.bottom_margin == 0 && options->media.left_margin == 0 && options->media.right_margin == 0 && options->media.top_margin == 0)
@@ -187,12 +194,6 @@ papplJobFilterImage(
     }
 
     papplLogJob(job, PAPPL_LOGLEVEL_INFO, "Auto-scaling: %s", _papplScalingString(options->print_scaling));
-  }
-  else if (options->print_scaling == PAPPL_SCALING_NONE && ppi <= 0)
-  {
-    // Force a default PPI value of 200, which fits a typical 1080p sized
-    // screenshot on a standard letter/A4 page.
-    ppi = 200;
   }
 
   switch (options->orientation_requested)

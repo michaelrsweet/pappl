@@ -205,6 +205,8 @@ papplJobFilterImage(
     ppi = 200;
   }
 
+  papplLogJob(job, PAPPL_LOGLEVEL_DEBUG, "width=%d, height=%d, ppi=%d", width, height, ppi);
+
   switch (options->orientation_requested)
   {
     default :

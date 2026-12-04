@@ -1592,8 +1592,6 @@ default_system_cb(
 					// Spool directory
 		*logfile = cupsGetOption("log-file", num_options, options),
 					// Log file
-		*server_hostname = cupsGetOption("server-hostname", num_options, options),
-					// Server hostname
 		*value,			// Other option
 		*valptr;		// Pointer into option
   pappl_loglevel_t loglevel = PAPPL_LOGLEVEL_WARN;
@@ -1738,9 +1736,6 @@ default_system_cb(
   // Set any admin group and listen for network connections...
   if ((value = cupsGetOption("admin-group", num_options, options)) != NULL)
     papplSystemSetAdminGroup(system, value);
-
-  if (server_hostname)
-    papplSystemSetHostName(system, server_hostname);
 
   if ((value = cupsGetOption("host-aliases", num_options, options)) != NULL)
   {

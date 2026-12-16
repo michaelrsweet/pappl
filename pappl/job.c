@@ -1048,7 +1048,7 @@ _papplPrinterCleanJobsNoLock(
   // are the only thread enumerating and can use cupsArrayGetFirst/Last...
   for (job = (pappl_job_t *)cupsArrayGetFirst(printer->active_jobs), clean_time = time(NULL) - 60; job; job = (pappl_job_t *)cupsArrayGetNext(printer->active_jobs))
   {
-    if (job->state == IPP_JSTATE_HELD && !job->filename && job->created < clean_time)
+    if (job->state == IPP_JSTATE_HELD && !job->filename && job->fd < 0 && job->created < clean_time)
     {
       // Abort an incoming job without a print job
       _papplRWLockWrite(job);
@@ -1067,7 +1067,7 @@ _papplPrinterCleanJobsNoLock(
 
       _papplRWUnlock(job);
     }
-    else if (job->state == IPP_JSTATE_HELD && !job->filename && (!next_time || next_time > (job->created + 60)))
+    else if (job->state == IPP_JSTATE_HELD && !job->filename && job->fd < 0 && (!next_time || next_time > (job->created + 60)))
     {
       // Save the next time we need to do this...
       next_time = job->created + 60;

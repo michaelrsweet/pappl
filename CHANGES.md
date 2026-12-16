@@ -17,6 +17,8 @@ v1.4.14 - YYYY-MM-DD
 - Fixed listener throttling (Issue #457)
 - Fixed Send-Document requests containing an empty document (Issue #458)
 - Fixed job-hold-until support (Issue #459)
+- Fixed a job purge regression when documents take longer than 60 seconds to be
+  submitted (Issue #465)
 - Fixed Send-Document requests against closed jobs.
 
 

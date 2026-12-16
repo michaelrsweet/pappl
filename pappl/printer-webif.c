@@ -615,8 +615,7 @@ _papplPrinterWebDefaults(
 	case IPP_TAG_ENUM :
 	    if (!strcmp(data.vendor[i], "finishings"))
 	    {
-	      char		name[256],	// Form variable name
-				text[256];	// Form label
+	      char		name[256];	// Form variable name
 	      pappl_finishings_t f;		// Current finishings
 
 	      for (f = PAPPL_FINISHINGS_PUNCH; f <= PAPPL_FINISHINGS_TRIM; f *= 2)

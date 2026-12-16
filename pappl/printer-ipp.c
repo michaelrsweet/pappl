@@ -3636,7 +3636,7 @@ valid_media_col(
 	  break;
       }
 
-      if (i >= client->printer->driver_data.num_source)
+      if (i >= client->printer->driver_data.num_source && strcmp(value, "auto"))
       {
 	if (exact)
 	{
@@ -3730,7 +3730,7 @@ valid_media_col(
 	  break;
       }
 
-      if (i >= client->printer->driver_data.num_type)
+      if (i >= client->printer->driver_data.num_type && strcmp(value, "auto"))
       {
 	if (exact)
 	{

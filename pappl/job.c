@@ -131,10 +131,15 @@ _papplJobCreate(
 			job_uuid[64];	// job-uuid value
 
 
-
   _papplRWLockWrite(printer);
 
   if (printer->max_active_jobs > 0 && (int)cupsArrayGetCount(printer->active_jobs) >= printer->max_active_jobs)
+  {
+    _papplRWUnlock(printer);
+    return (NULL);
+  }
+
+  if (printer->processing_job && format && (!strcmp(format, "image/pwg-raster") || !strcmp(format, "image/urf")))
   {
     _papplRWUnlock(printer);
     return (NULL);
@@ -150,15 +155,16 @@ _papplJobCreate(
 
   pthread_rwlock_init(&job->rwlock, NULL);
 
-  job->attrs   = ippNew();
-  job->fd      = -1;
-  job->format  = format;
-  job->name    = job_name;
-  job->printer = printer;
-  job->state   = IPP_JSTATE_HELD;
-  job->system  = printer->system;
-  job->created = time(NULL);
-  job->copies  = 1;
+  job->attrs    = ippNew();
+  job->fd       = -1;
+  job->name     = job_name ? strdup(job_name) : NULL;
+  job->format   = format ? strdup(format) : NULL;
+  job->username = username ? strdup(username) : NULL;
+  job->printer  = printer;
+  job->state    = IPP_JSTATE_HELD;
+  job->system   = printer->system;
+  job->created  = time(NULL);
+  job->copies   = 1;
 
   if (attrs)
   {
@@ -166,7 +172,7 @@ _papplJobCreate(
     const char	*hold_until;		// "job-hold-until" value
     time_t	hold_until_time;	// "job-hold-until-time" value
 
-    if ((attr = ippFindAttribute(attrs, "client-info", IPP_TAG_BEGIN_COLLECTION)) != NULL)
+    if ((attr = ippFindAttribute(attrs, "client-info", IPP_TAG_BEGIN_COLLECTION)) != NULL && ippGetGroupTag(attr) == IPP_TAG_OPERATION)
     {
       if ((attr = ippCopyAttribute(job->attrs, attr, false)) != NULL)
         ippSetGroupTag(job->attrs, &attr, IPP_TAG_JOB);
@@ -177,31 +183,14 @@ _papplJobCreate(
     if ((attr = ippFindAttribute(job->attrs, "copies", IPP_TAG_INTEGER)) != NULL)
       job->copies = ippGetInteger(attr, 0);
 
-    hold_until      = ippGetString(ippFindAttribute(attrs, "job-hold-until", IPP_TAG_KEYWORD), 0, NULL);
-    hold_until_time = ippDateToTime(ippGetDate(ippFindAttribute(attrs, "job-hold-until-time", IPP_TAG_DATE), 0));
+    hold_until      = ippGetString(ippFindAttribute(job->attrs, "job-hold-until", IPP_TAG_KEYWORD), 0, NULL);
+    hold_until_time = ippDateToTime(ippGetDate(ippFindAttribute(job->attrs, "job-hold-until-time", IPP_TAG_DATE), 0));
 
     if ((hold_until && strcmp(hold_until, "no-hold")) || hold_until_time)
       _papplJobHoldNoLock(job, NULL, hold_until, hold_until_time);
-
-    if (!format && ippGetOperation(attrs) != IPP_OP_CREATE_JOB)
-    {
-      if ((attr = ippFindAttribute(attrs, "document-format-detected", IPP_TAG_MIMETYPE)) != NULL)
-	job->format = ippGetString(attr, 0, NULL);
-      else if ((attr = ippFindAttribute(attrs, "document-format-supplied", IPP_TAG_MIMETYPE)) != NULL)
-	job->format = ippGetString(attr, 0, NULL);
-      else
-	job->format = "application/octet-stream";
-    }
-  }
-  else
-  {
-    ippAddString(job->attrs, IPP_TAG_JOB, IPP_TAG_NAME, "job-name", NULL, job_name);
   }
 
-  if ((attr = ippAddString(job->attrs, IPP_TAG_JOB, IPP_TAG_NAME, "job-originating-user-name", NULL, username)) != NULL)
-    job->username = ippGetString(attr, 0, NULL);
-
-  if ((attr = ippFindAttribute(attrs, "job-impressions", IPP_TAG_INTEGER)) != NULL)
+  if ((attr = ippFindAttribute(job->attrs, "job-impressions", IPP_TAG_INTEGER)) != NULL)
     job->impressions = ippGetInteger(attr, 0);
 
   // Add job description attributes and add to the jobs array...
@@ -313,6 +302,9 @@ _papplJobDelete(pappl_job_t *job)	// I - Job
 
   ippDelete(job->attrs);
 
+  free(job->name);
+  free(job->username);
+  free(job->format);
   free(job->message);
 
   free(job);
@@ -854,6 +846,9 @@ _papplJobSubmitFile(
     pappl_job_t *job,			// I - Job
     const char  *filename)		// I - Filename
 {
+  const char *format;			// Auto-detected format
+
+
   _papplRWLockWrite(job);
 
   if (!job->format)
@@ -873,19 +868,24 @@ _papplJobSubmitFile(
       _papplRWLockRead(job->system);
 
       if (!memcmp(header, "%PDF", 4))
-	job->format = "application/pdf";
+	format = "application/pdf";
       else if (!memcmp(header, "%!", 2))
-	job->format = "application/postscript";
+	format = "application/postscript";
       else if (!memcmp(header, "\377\330\377", 3) && header[3] >= 0xe0 && header[3] <= 0xef)
-	job->format = "image/jpeg";
+	format = "image/jpeg";
       else if (!memcmp(header, "\211PNG", 4))
-	job->format = "image/png";
+	format = "image/png";
       else if (!memcmp(header, "RaS2PwgR", 8))
-	job->format = "image/pwg-raster";
+	format = "image/pwg-raster";
       else if (!memcmp(header, "UNIRAST", 8))
-	job->format = "image/urf";
+	format = "image/urf";
       else if (job->system->mime_cb)
-	job->format = (job->system->mime_cb)(header, (size_t)headersize, job->system->mime_cbdata);
+        format = (job->system->mime_cb)(header, (size_t)headersize, job->system->mime_cbdata);
+      else
+        format = NULL;
+
+      if (format)
+	job->format = strdup(format);
 
       _papplRWUnlock(job->system);
     }
@@ -898,27 +898,30 @@ _papplJobSubmitFile(
 				// Extension on filename
 
     if (!ext)
-      job->format = job->printer->driver_data.format;
+      format = job->printer->driver_data.format;
     else if (!strcmp(ext, ".jpg") || !strcmp(ext, ".jpeg"))
-      job->format = "image/jpeg";
+      format = "image/jpeg";
     else if (!strcmp(ext, ".png"))
-      job->format = "image/png";
+      format = "image/png";
     else if (!strcmp(ext, ".pwg"))
-      job->format = "image/pwg-raster";
+      format = "image/pwg-raster";
     else if (!strcmp(ext, ".urf"))
-      job->format = "image/urf";
+      format = "image/urf";
     else if (!strcmp(ext, ".txt"))
-      job->format = "text/plain";
+      format = "text/plain";
     else if (!strcmp(ext, ".pdf"))
-      job->format = "application/pdf";
+      format = "application/pdf";
     else if (!strcmp(ext, ".ps"))
-      job->format = "application/postscript";
+      format = "application/postscript";
     else
-      job->format = job->printer->driver_data.format;
+      format = job->printer->driver_data.format;
+
+    if (format)
+      job->format = strdup(format);
   }
 
   // Save the print file information...
-  if ((job->filename = strdup(filename)) != NULL)
+  if (job->format && (job->filename = strdup(filename)) != NULL)
   {
     _papplRWUnlock(job);
     _papplJobClose(job);

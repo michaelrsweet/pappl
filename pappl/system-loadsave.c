@@ -362,6 +362,7 @@ papplSystemLoadState(
 	    int		attr_fd;	// Attribute file descriptor
 	    char	job_attr_filename[256];
 					// Attribute filename
+	    ipp_attribute_t *attr;	// Attribute
 
 	    if ((attr_fd = papplJobOpenFile(job, job_attr_filename, sizeof(job_attr_filename), system->directory, "ipp", "r")) < 0)
 	    {
@@ -372,6 +373,16 @@ papplSystemLoadState(
 
 	    ippReadFile(attr_fd, job->attrs);
 	    close(attr_fd);
+
+	    // Remove attributes that might have been added in prior PAPPL releases
+            if ((attr = ippFindAttribute(job->attrs, "document-format", IPP_TAG_ZERO)) != NULL)
+              ippDeleteAttribute(job->attrs, attr);
+
+            if ((attr = ippFindAttribute(job->attrs, "job-name", IPP_TAG_ZERO)) != NULL)
+              ippDeleteAttribute(job->attrs, attr);
+
+            if ((attr = ippFindAttribute(job->attrs, "job-originating-user-name", IPP_TAG_ZERO)) != NULL)
+              ippDeleteAttribute(job->attrs, attr);
 
 	    if (!job->filename || stat(job->filename, &jobbuf))
 	    {

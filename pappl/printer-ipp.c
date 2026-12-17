@@ -27,7 +27,7 @@ typedef struct _pappl_attr_s		// Input attribute structure
 // Local functions...
 //
 
-static pappl_job_t	*create_job(pappl_client_t *client);
+static pappl_job_t	*create_job(pappl_client_t *client, const char *format);
 
 static void		ipp_cancel_current_job(pappl_client_t *client);
 static void		ipp_cancel_jobs(pappl_client_t *client);
@@ -45,7 +45,7 @@ static void		ipp_resume_printer(pappl_client_t *client);
 static void		ipp_set_printer_attributes(pappl_client_t *client);
 static void		ipp_validate_job(pappl_client_t *client);
 
-static bool		valid_job_attributes(pappl_client_t *client);
+static bool		valid_job_attributes(pappl_client_t *client, const char **format);
 static bool		valid_media_col(pappl_client_t *client, ipp_attribute_t *media_col, bool exact);
 static bool		valid_media_size(pappl_client_t *client, ipp_attribute_t *media, bool exact);
 
@@ -1392,7 +1392,8 @@ _papplPrinterSetAttributes(
 
 static pappl_job_t *			// O - Job
 create_job(
-    pappl_client_t *client)		// I - Client
+    pappl_client_t *client,		// I - Client
+    const char     *format)		// I - Document format or `NULL`
 {
   ipp_attribute_t	*attr;		// Job attribute
   const char		*job_name,	// Job name
@@ -1412,7 +1413,7 @@ create_job(
   else
     job_name = "Untitled";
 
-  return (_papplJobCreate(client->printer, 0, username, NULL, job_name, client->request));
+  return (_papplJobCreate(client->printer, /*job_id*/0, username, format, job_name, client->request));
 }
 
 
@@ -1497,6 +1498,7 @@ ipp_create_job(pappl_client_t *client)	// I - Client
 {
   pappl_job_t		*job;		// New job
   cups_array_t		*ra;		// Attributes to send in response
+  const char		*format;	// Document format (should always be NULL)
 
 
   // Authorize access...
@@ -1519,11 +1521,11 @@ ipp_create_job(pappl_client_t *client)	// I - Client
   }
 
   // Validate print job attributes...
-  if (!valid_job_attributes(client))
+  if (!valid_job_attributes(client, &format))
     return;
 
   // Create the job...
-  if ((job = create_job(client)) == NULL)
+  if ((job = create_job(client, format)) == NULL)
   {
     papplClientRespondIPP(client, IPP_STATUS_ERROR_BUSY, "Currently printing another job.");
     return;
@@ -1843,7 +1845,8 @@ ipp_pause_printer(
 static void
 ipp_print_job(pappl_client_t *client)	// I - Client
 {
-  pappl_job_t		*job;		// New job
+  pappl_job_t	*job;			// New job
+  const char	*format = NULL;		// Document format
 
 
   // Authorize access...
@@ -1866,14 +1869,14 @@ ipp_print_job(pappl_client_t *client)	// I - Client
   }
 
   // Validate print job attributes...
-  if (!valid_job_attributes(client))
+  if (!valid_job_attributes(client, &format))
   {
     _papplClientFlushDocumentData(client);
     return;
   }
 
   // Create the job...
-  if ((job = create_job(client)) == NULL)
+  if ((job = create_job(client, format)) == NULL)
   {
     _papplClientFlushDocumentData(client);
     papplClientRespondIPP(client, IPP_STATUS_ERROR_BUSY, "Currently printing another job.");
@@ -1967,11 +1970,14 @@ static void
 ipp_validate_job(
     pappl_client_t *client)		// I - Client
 {
+  const char	*format;		// Document format (should always be NULL)
+
+
   // Authorize access...
   if (!_papplPrinterIsAuthorized(client))
     return;
 
-  if (valid_job_attributes(client))
+  if (valid_job_attributes(client, &format))
     papplClientRespondIPP(client, IPP_STATUS_OK, NULL);
 }
 
@@ -1985,7 +1991,8 @@ ipp_validate_job(
 
 static bool				// O - `true` if valid, `false` if not
 valid_job_attributes(
-    pappl_client_t *client)		// I - Client
+    pappl_client_t *client,		// I - Client
+    const char     **format)		// O - Document format
 {
   cups_len_t		i,		// Looping var
 			count;		// Number of values
@@ -2004,7 +2011,7 @@ valid_job_attributes(
   }
 
   // Check operation attributes...
-  valid = _papplJobValidateDocumentAttributes(client);
+  valid = _papplJobValidateDocumentAttributes(client, format);
 
   _papplRWLockRead(client->printer);
 
@@ -2026,6 +2033,78 @@ valid_job_attributes(
 
     if (ippGetBoolean(attr, 0))
       exact = true;
+  }
+
+  if ((attr = ippFindAttribute(client->request, "client-info", IPP_TAG_ZERO)) != NULL)
+  {
+    if (ippGetValueTag(attr) != IPP_TAG_BEGIN_COLLECTION)
+    {
+      papplClientRespondIPPUnsupported(client, attr);
+      valid = false;
+    }
+    else if (ippGetGroupTag(attr) != IPP_TAG_OPERATION)
+    {
+      papplClientRespondIPP(client, IPP_STATUS_ERROR_BAD_REQUEST, "'%s' was provided in the wrong attribute group.", ippGetName(attr));
+      valid = false;
+    }
+
+    for (i = 0, count = ippGetCount(attr); i < count; i ++)
+    {
+      ipp_t	*col = ippGetCollection(attr, i);
+					// client-info collection value
+      ipp_attribute_t *colattr;		// client-info member attribute
+
+      for (colattr = ippGetFirstAttribute(col); colattr; colattr = ippGetNextAttribute(col))
+      {
+        const char	*colname = ippGetName(colattr);
+					// client-info member name
+        ipp_tag_t	coltag = ippGetValueTag(colattr);
+					// client-info member type/syntax
+
+        if (!colname)
+        {
+          break;
+	}
+	else if (!strcmp(colname, "client-name"))
+	{
+	  if (coltag != IPP_TAG_NAME)
+	    break;
+	}
+	else if (!strcmp(colname, "client-patches"))
+	{
+	  if (coltag != IPP_TAG_TEXT && coltag != IPP_TAG_NOVALUE)
+	    break;
+	}
+	else if (!strcmp(colname, "client-string-version"))
+	{
+	  if (coltag != IPP_TAG_TEXT)
+	    break;
+	}
+	else if (!strcmp(colname, "client-type"))
+	{
+	  if (coltag != IPP_TAG_ENUM)
+	    break;
+	}
+	else if (!strcmp(colname, "client-version"))
+	{
+	  if (coltag != IPP_TAG_STRING && coltag != IPP_TAG_NOVALUE)
+	    break;
+	}
+	else
+        {
+          break;
+	}
+      }
+
+      if (colattr)
+        break;
+    }
+
+    if (i < count)
+    {
+      papplClientRespondIPPUnsupported(client, attr);
+      valid = false;
+    }
   }
 
   if ((attr = ippFindAttribute(client->request, "copies", IPP_TAG_ZERO)) != NULL)

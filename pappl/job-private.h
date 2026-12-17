@@ -25,7 +25,7 @@ struct _pappl_job_s			// Job data
   pappl_system_t	*system;		// Containing system
   pappl_printer_t	*printer;		// Containing printer
   int			job_id;			// "job-id" value
-  const char		*name,			// "job-name" value
+  char			*name,			// "job-name" value
 			*username,		// "job-originating-user-name" value
 			*format;		// "document-format" value
   ipp_jstate_t		state;			// "job-state" value
@@ -81,7 +81,7 @@ extern bool		_papplJobRetainNoLock(pappl_job_t *job, const char *username, const
 extern void		_papplJobSetRetain(pappl_job_t *job) _PAPPL_PRIVATE;
 extern void		_papplJobSetState(pappl_job_t *job, ipp_jstate_t state) _PAPPL_PRIVATE;
 extern void		_papplJobSubmitFile(pappl_job_t *job, const char *filename) _PAPPL_PRIVATE;
-extern bool		_papplJobValidateDocumentAttributes(pappl_client_t *client) _PAPPL_PRIVATE;
+extern bool		_papplJobValidateDocumentAttributes(pappl_client_t *client, const char **format) _PAPPL_PRIVATE;
 
 
 #endif // !_PAPPL_JOB_PRIVATE_H_

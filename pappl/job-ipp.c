@@ -66,11 +66,20 @@ _papplJobCopyAttributesNoLock(
       ippAddOutOfBand(client->response, IPP_TAG_JOB, IPP_TAG_NOVALUE, "date-time-at-processing");
   }
 
+  if (!ra || cupsArrayFind(ra, "document-format"))
+    ippAddString(client->response, IPP_TAG_JOB, IPP_TAG_MIMETYPE, "document-format", NULL, job->format);
+
   if (!ra || cupsArrayFind(ra, "job-impressions"))
     ippAddInteger(client->response, IPP_TAG_JOB, IPP_TAG_INTEGER, "job-impressions", job->impressions);
 
   if (!ra || cupsArrayFind(ra, "job-impressions-completed"))
     ippAddInteger(client->response, IPP_TAG_JOB, IPP_TAG_INTEGER, "job-impressions-completed", job->impcompleted);
+
+  if (!ra || cupsArrayFind(ra, "job-name"))
+    ippAddString(client->response, IPP_TAG_JOB, IPP_TAG_NAME, "job-name", NULL, job->name);
+
+  if (!ra || cupsArrayFind(ra, "job-originating-user-name"))
+    ippAddString(client->response, IPP_TAG_JOB, IPP_TAG_NAME, "job-originating-user-name", NULL, job->username);
 
   if (!ra || cupsArrayFind(ra, "job-printer-up-time"))
     ippAddInteger(client->response, IPP_TAG_JOB, IPP_TAG_INTEGER, "job-printer-up-time", (int)(time(NULL) - client->printer->start_time));
@@ -428,7 +437,8 @@ _papplJobProcessIPP(
 
 bool					// O - `true` if valid, `false` if not
 _papplJobValidateDocumentAttributes(
-    pappl_client_t *client)		// I - Client
+    pappl_client_t *client,		// I - Client
+    const char     **format)		// O - Document format or `NULL` if none
 {
   bool			valid = true;	// Valid attributes?
   ipp_op_t		op = ippGetOperation(client->request);
@@ -437,9 +447,8 @@ _papplJobValidateDocumentAttributes(
 					// IPP operation name
   ipp_attribute_t	*attr,		// Current attribute
 			*supported;	// xxx-supported attribute
-  const char		*compression = NULL,
+  const char		*compression = NULL;
 					// compression value
-			*format = NULL;	// document-format value
 
 
   // Check operation attributes...
@@ -450,9 +459,14 @@ _papplJobValidateDocumentAttributes(
     compression = ippGetString(attr, 0, NULL);
     supported   = ippFindAttribute(client->printer->attrs, "compression-supported", IPP_TAG_KEYWORD);
 
-    if (ippGetCount(attr) != 1 || ippGetValueTag(attr) != IPP_TAG_KEYWORD || ippGetGroupTag(attr) != IPP_TAG_OPERATION || (op != IPP_OP_PRINT_JOB && op != IPP_OP_SEND_DOCUMENT && op != IPP_OP_VALIDATE_JOB) || !ippContainsString(supported, compression))
+    if (ippGetCount(attr) != 1 || ippGetValueTag(attr) != IPP_TAG_KEYWORD || (op != IPP_OP_PRINT_JOB && op != IPP_OP_SEND_DOCUMENT && op != IPP_OP_VALIDATE_JOB) || !ippContainsString(supported, compression))
     {
       papplClientRespondIPPUnsupported(client, attr);
+      valid = false;
+    }
+    else if (ippGetGroupTag(attr) != IPP_TAG_OPERATION)
+    {
+      papplClientRespondIPP(client, IPP_STATUS_ERROR_BAD_REQUEST, "'%s' was provided in the wrong attribute group.", ippGetName(attr));
       valid = false;
     }
     else
@@ -470,32 +484,35 @@ _papplJobValidateDocumentAttributes(
   }
 
   // Is it a format we support?
+  *format = NULL;
+
   if ((attr = ippFindAttribute(client->request, "document-format", IPP_TAG_ZERO)) != NULL)
   {
-    if (ippGetCount(attr) != 1 || ippGetValueTag(attr) != IPP_TAG_MIMETYPE || ippGetGroupTag(attr) != IPP_TAG_OPERATION)
+    if (ippGetCount(attr) != 1 || ippGetValueTag(attr) != IPP_TAG_MIMETYPE)
     {
       papplClientRespondIPPUnsupported(client, attr);
       valid = false;
     }
+    else if (ippGetGroupTag(attr) != IPP_TAG_OPERATION)
+    {
+      papplClientRespondIPP(client, IPP_STATUS_ERROR_BAD_REQUEST, "'%s' was provided in the wrong attribute group.", ippGetName(attr));
+      valid = false;
+    }
     else
     {
-      format = ippGetString(attr, 0, NULL);
+      *format = ippGetString(attr, 0, NULL);
 
-      papplLogClient(client, PAPPL_LOGLEVEL_DEBUG, "%s \"document-format\"='%s'", op_name, format);
-
-      ippAddString(client->request, IPP_TAG_JOB, IPP_TAG_MIMETYPE, "document-format-supplied", NULL, format);
+      papplLogClient(client, PAPPL_LOGLEVEL_DEBUG, "%s \"document-format\"='%s'", op_name, *format);
     }
   }
   else
   {
-    format = ippGetString(ippFindAttribute(client->printer->attrs, "document-format-default", IPP_TAG_MIMETYPE), 0, NULL);
-    if (!format)
-      format = "application/octet-stream"; /* Should never happen */
-
-    attr = ippAddString(client->request, IPP_TAG_OPERATION, IPP_TAG_MIMETYPE, "document-format", NULL, format);
+    *format = ippGetString(ippFindAttribute(client->printer->attrs, "document-format-default", IPP_TAG_MIMETYPE), 0, NULL);
+    if (!*format)
+      *format = "application/octet-stream"; /* Should never happen */
   }
 
-  if (format && !strcmp(format, "application/octet-stream") && (ippGetOperation(client->request) == IPP_OP_PRINT_JOB || ippGetOperation(client->request) == IPP_OP_SEND_DOCUMENT))
+  if (*format && !strcmp(*format, "application/octet-stream") && (ippGetOperation(client->request) == IPP_OP_PRINT_JOB || ippGetOperation(client->request) == IPP_OP_SEND_DOCUMENT))
   {
     // Auto-type the file using the first N bytes of the file...
     unsigned char	header[8192];	// First 8k bytes of file
@@ -507,37 +524,31 @@ _papplJobValidateDocumentAttributes(
 
     _papplRWLockRead(client->system);
     if (!memcmp(header, "%PDF", 4))
-      format = "application/pdf";
+      *format = "application/pdf";
     else if (!memcmp(header, "%!", 2))
-      format = "application/postscript";
+      *format = "application/postscript";
     else if (!memcmp(header, "\377\330\377", 3) && header[3] >= 0xe0 && header[3] <= 0xef)
-      format = "image/jpeg";
+      *format = "image/jpeg";
     else if (!memcmp(header, "\211PNG", 4))
-      format = "image/png";
+      *format = "image/png";
     else if (!memcmp(header, "RaS2PwgR", 8))
-      format = "image/pwg-raster";
+      *format = "image/pwg-raster";
     else if (!memcmp(header, "UNIRAST", 8))
-      format = "image/urf";
+      *format = "image/urf";
     else if (client->system->mime_cb)
-      format = (client->system->mime_cb)(header, (size_t)headersize, client->system->mime_cbdata);
-    else
-      format = NULL;
+      *format = (client->system->mime_cb)(header, (size_t)headersize, client->system->mime_cbdata);
 
     _papplRWUnlock(client->system);
 
-    papplLogClient(client, PAPPL_LOGLEVEL_DEBUG, "Auto-type header: %02X%02X%02X%02X%02X%02X%02X%02X... format: %s\n", header[0], header[1], header[2], header[3], header[4], header[5], header[6], header[7], format ? format : "unknown");
-
-    if (format)
-    {
-      papplLogClient(client, PAPPL_LOGLEVEL_DEBUG, "%s Auto-typed \"document-format\"='%s'.", op_name, format);
-
-      ippAddString(client->request, IPP_TAG_JOB, IPP_TAG_MIMETYPE, "document-format-detected", NULL, format);
-    }
+    papplLogClient(client, PAPPL_LOGLEVEL_DEBUG, "Auto-type header: %02X%02X%02X%02X%02X%02X%02X%02X... format: %s\n", header[0], header[1], header[2], header[3], header[4], header[5], header[6], header[7], *format ? *format : "unknown");
   }
+
+  if (!*format)
+    valid = false;
 
   _papplRWLockRead(client->printer);
 
-  if (op != IPP_OP_CREATE_JOB && (supported = ippFindAttribute(client->printer->driver_attrs, "document-format-supported", IPP_TAG_MIMETYPE)) != NULL && !ippContainsString(supported, format))
+  if (op != IPP_OP_CREATE_JOB && attr && *format && (supported = ippFindAttribute(client->printer->driver_attrs, "document-format-supported", IPP_TAG_MIMETYPE)) != NULL && !ippContainsString(supported, *format))
   {
     papplClientRespondIPPUnsupported(client, attr);
     valid = false;
@@ -779,6 +790,7 @@ ipp_send_document(
   ipp_attribute_t *attr;		// Current attribute
   bool		have_data;		// Do we have document data?
   cups_array_t	*ra;			// Attributes to send in response
+  const char	*format = NULL;		// Document format
 
 
   // Authorize access...
@@ -829,7 +841,7 @@ ipp_send_document(
   }
   else if (ippGetGroupTag(attr) != IPP_TAG_OPERATION)
   {
-    papplClientRespondIPP(client, IPP_STATUS_ERROR_BAD_REQUEST, "The \"last-document\" attribute is not in the operation group.");
+    papplClientRespondIPP(client, IPP_STATUS_ERROR_BAD_REQUEST, "'%s' was provided in the wrong attribute group.", ippGetName(attr));
     _papplClientFlushDocumentData(client);
     return;
   }
@@ -841,7 +853,7 @@ ipp_send_document(
   }
 
   // Validate document attributes...
-  if (have_data && !_papplJobValidateDocumentAttributes(client))
+  if (have_data && !_papplJobValidateDocumentAttributes(client, &format))
   {
     _papplClientFlushDocumentData(client);
     return;
@@ -853,12 +865,8 @@ ipp_send_document(
     // Add document, which provides response...
     _papplRWLockWrite(client->printer);
 
-    if ((attr = ippFindAttribute(job->attrs, "document-format-detected", IPP_TAG_MIMETYPE)) != NULL)
-      job->format = ippGetString(attr, 0, NULL);
-    else if ((attr = ippFindAttribute(job->attrs, "document-format-supplied", IPP_TAG_MIMETYPE)) != NULL)
-      job->format = ippGetString(attr, 0, NULL);
-    else
-      job->format = client->printer->driver_data.format;
+    free(job->format);
+    job->format = strdup(format);
 
     _papplRWUnlock(client->printer);
 

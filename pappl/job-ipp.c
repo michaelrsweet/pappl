@@ -137,6 +137,19 @@ _papplJobCopyDocumentData(
   cups_array_t		*ra;		// Attributes to send in response
 
 
+  _papplRWLockWrite(job);
+  if (job->state > IPP_JSTATE_HELD)
+  {
+    _papplRWUnlock(job);
+    papplClientRespondIPP(client, IPP_STATUS_ERROR_NOT_POSSIBLE, "Job is no longer open.");
+    _papplClientFlushDocumentData(client);
+    return;
+  }
+
+  // Keep cleanup from expiring the job through the file submission handoff.
+  job->is_receiving = true;
+  _papplRWUnlock(job);
+
   // If we have a PWG or Apple raster file and this is not an Infrastructure
   // Printer, process it directly or return server-error-busy...
   if (!job->printer->output_devices && (!strcmp(format, "image/pwg-raster") || !strcmp(format, "image/urf")))
@@ -233,6 +246,10 @@ _papplJobCopyDocumentData(
 
   complete_job:
 
+  _papplRWLockWrite(job);
+  job->is_receiving = false;
+  _papplRWUnlock(job);
+
   // Return the job info...
   papplClientRespondIPP(client, IPP_STATUS_OK, NULL);
 
@@ -260,6 +277,7 @@ _papplJobCopyDocumentData(
   _papplRWLockWrite(client->printer);
   _papplRWLockWrite(job);
 
+  job->is_receiving = false;
   job->state     = IPP_JSTATE_ABORTED;
   job->completed = time(NULL);
 

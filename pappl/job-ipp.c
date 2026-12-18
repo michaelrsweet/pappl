@@ -16,6 +16,7 @@
 //
 
 static void		copy_doc_attributes_no_lock(pappl_job_t *job, int doc_number, pappl_client_t *client, cups_array_t *ra);
+static cups_bool_t	copy_timeout_cb(http_t *http, void *data);
 static _pappl_doc_t	*find_document_no_lock(pappl_client_t *client);
 static void		ipp_acknowledge_document(pappl_client_t *client);
 static void		ipp_acknowledge_job(pappl_client_t *client);
@@ -134,6 +135,8 @@ _papplJobCopyDocumentData(
 			buffer[4096];	// Copy buffer
   ssize_t		bytes,		// Bytes read
 			total = 0;	// Total bytes copied
+  bool			timed_out = false;
+					// Did the client stop sending data?
   cups_array_t		*ra;		// Attributes to send in response
 
 
@@ -179,11 +182,18 @@ _papplJobCopyDocumentData(
 
   papplLogJob(job, PAPPL_LOGLEVEL_DEBUG, "Created job file \"%s\", format \"%s\".", filename, format);
 
+  // httpRead returns 0 both at the end of the document and when the client
+  // stops sending data for longer than the HTTP timeout, so use a timeout
+  // callback to tell the two apart...
+  httpSetTimeout(client->http, 15.0, copy_timeout_cb, &timed_out);
+
   while ((bytes = httpRead(client->http, buffer, sizeof(buffer))) > 0)
   {
     if (write(job->fd, buffer, (size_t)bytes) < bytes)
     {
       int error = errno;		// Write error
+
+      httpSetTimeout(client->http, 15.0, /*cb*/NULL, /*cb_data*/NULL);
 
       close(job->fd);
       job->fd = -1;
@@ -198,9 +208,14 @@ _papplJobCopyDocumentData(
     total += (size_t)bytes;
   }
 
-  if (bytes < 0)
+  httpSetTimeout(client->http, 15.0, /*cb*/NULL, /*cb_data*/NULL);
+
+  if (bytes < 0 || timed_out)
   {
-    // Got an error while reading the print data, so abort this job.
+    // Got an error or timeout while reading the print data, so abort this job.
+    if (timed_out)
+      papplLogJob(job, PAPPL_LOGLEVEL_ERROR, "Timed out after receiving %lu bytes of document data.", (unsigned long)total);
+
     close(job->fd);
     job->fd = -1;
 
@@ -765,6 +780,22 @@ copy_doc_attributes_no_lock(
 
   if (!ra || cupsArrayFind(ra, "time-at-processing"))
     ippAddInteger(client->response, IPP_TAG_DOCUMENT, doc->processing ? IPP_TAG_INTEGER : IPP_TAG_NOVALUE, "time-at-processing", (int)(doc->processing - client->printer->start_time));
+}
+
+
+//
+// 'copy_timeout_cb()' - Note that the client stopped sending document data.
+//
+
+static cups_bool_t			// O - `false` to stop waiting
+copy_timeout_cb(http_t *http,		// I - HTTP connection
+                void   *data)		// I - Pointer to "timed out" flag
+{
+  (void)http;
+
+  *((bool *)data) = true;
+
+  return (CUPS_BOOL_FALSE);
 }
 
 

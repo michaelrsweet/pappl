@@ -15,6 +15,7 @@
 // Local functions...
 //
 
+static bool		copy_value(ipp_t *ipp, ipp_attribute_t **dst, size_t dst_element, ipp_attribute_t *src, size_t src_element);
 static pappl_job_t	*create_job(pappl_client_t *client);
 
 static void		ipp_acknowledge_identify_printer(pappl_client_t *client);
@@ -1665,6 +1666,79 @@ _papplPrinterSetAttributes(
 
 
 //
+// 'copy_value()' - Copy a single attribute value.
+//
+
+static bool				// O - `true` on success, `false` on failure
+copy_value(
+    ipp_t           *ipp,		// I - IPP message for destination
+    ipp_attribute_t **dst,		// IO - Destination attribute
+    size_t          dst_element,	// I - Destination value index
+    ipp_attribute_t *src,		// I - Source attribute
+    size_t          src_element)	// I - Source value index
+{
+  switch (ippGetValueTag(src))
+  {
+    case IPP_TAG_BOOLEAN :
+        return (ippSetBoolean(ipp, dst, dst_element, ippGetBoolean(src, src_element)));
+
+    case IPP_TAG_INTEGER :
+    case IPP_TAG_ENUM :
+        return (ippSetInteger(ipp, dst, dst_element, ippGetInteger(src, src_element)));
+
+    case IPP_TAG_STRING :
+        {
+	  cups_len_t	datalen;	// Length of string
+	  void		*data = ippGetOctetString(src, src_element, &datalen);
+					// String
+
+	  return (ippSetOctetString(ipp, dst, dst_element, data, datalen));
+	}
+
+    case IPP_TAG_DATE :
+        return (ippSetDate(ipp, dst, dst_element, ippGetDate(src, src_element)));
+
+    case IPP_TAG_RESOLUTION :
+        {
+	  int		xres,		// X resolution
+			yres;		// Y resolution
+	  ipp_res_t	units;		// Units
+
+	  xres = ippGetResolution(src, src_element, &yres, &units);
+
+	  return (ippSetResolution(ipp, dst, dst_element, units, xres, yres));
+	}
+
+    case IPP_TAG_RANGE :
+        {
+	  int upper, lower = ippGetRange(src, src_element, &upper);
+					// Range
+
+	  return (ippSetRange(ipp, dst, dst_element, lower, upper));
+	}
+
+    case IPP_TAG_BEGIN_COLLECTION :
+        return (ippSetCollection(ipp, dst, dst_element, ippGetCollection(src, src_element)));
+
+    case IPP_TAG_TEXTLANG :
+    case IPP_TAG_NAMELANG :
+    case IPP_TAG_TEXT :
+    case IPP_TAG_NAME :
+    case IPP_TAG_KEYWORD :
+    case IPP_TAG_URI :
+    case IPP_TAG_URISCHEME :
+    case IPP_TAG_CHARSET :
+    case IPP_TAG_LANGUAGE :
+    case IPP_TAG_MIMETYPE :
+        return (ippSetString(ipp, dst, dst_element, ippGetString(src, src_element, NULL)));
+
+    default :
+        return (false);
+  }
+}
+
+
+//
 // 'create_job()' - Create a new job object from a Print-Job or Create-Job
 //                  request.
 //
@@ -2710,11 +2784,15 @@ ipp_update_output_device_attributes(
         // Sparse update - name.NNN or name.SSS-EEE
         int	start, end;		// Start and end indices
         size_t	i,			// Looping var
-		count,			// New number of values
+		count,			// Number of new values
 		old_count,		// Original number of values
-		range_count;		// Number of indices in range
+		new_count,		// Updated number of values
+		range_count;		// Number of existing values replaced
       	char	tempname[256],		// Temporary attribute name
       		*tempptr;		// Pointer into temporary name
+	ipp_t	*temp;			// Temporary message
+	ipp_attribute_t *new_attr;	// Updated attribute
+	bool	ok;			// Did the copy work?
 
         // Get range...
         start = (int)strtol(nameptr + 1, (char **)&nameptr, 10);
@@ -2732,7 +2810,6 @@ ipp_update_output_device_attributes(
 
         start --;
         end --;
-        range_count = (size_t)(end - start + 1);
 
         // Get base attribute...
         cupsCopyString(tempname, name, sizeof(tempname));
@@ -2753,178 +2830,63 @@ ipp_update_output_device_attributes(
           continue;
 	}
 
-	if (value_tag == IPP_TAG_DELETEATTR)
-	{
-	  // Delete values
-	  ippDeleteValues(od->device_attrs, &old_attr, (size_t)start, range_count);
-	  continue;
-        }
-
-        // Update values
-        count     = ippGetCount(attr);
         old_count = ippGetCount(old_attr);
 
-	if ((size_t)start < old_count && count < range_count)
-	{
-	  // Delete one or more values...
-	  ippDeleteValues(od->device_attrs, &old_attr, (size_t)start, range_count - count);
-	}
-	else if ((size_t)end < old_count && count > range_count)
-	{
-	  // Insert one or more values...
-	  size_t	offset = count - range_count;
-				      // Offset for new values
+        if ((size_t)start > old_count)
+        {
+          // Range starts past the end of the existing values...
+          papplClientRespondIPPUnsupported(client, attr);
+          continue;
+        }
 
-	  switch (value_tag)
-	  {
-	    default :
-		break;
+        // Replace the existing values in the range, adding or removing values
+        // as needed...
+        if ((size_t)end < old_count)
+          range_count = (size_t)(end - start + 1);
+        else
+          range_count = old_count - (size_t)start;
 
-	    case IPP_TAG_BOOLEAN :
-		for (i = old_count - 1; i >= (size_t)end; i --)
-		  ippSetBoolean(od->device_attrs, &old_attr, i + offset, ippGetBoolean(old_attr, i));
-		break;
+        count     = value_tag == IPP_TAG_DELETEATTR ? 0 : ippGetCount(attr);
+        new_count = old_count - range_count + count;
 
-	    case IPP_TAG_INTEGER :
-	    case IPP_TAG_ENUM :
-		for (i = old_count - 1; i >= (size_t)end; i --)
-		  ippSetInteger(od->device_attrs, &old_attr, i + offset, ippGetInteger(old_attr, i));
-		break;
+        if (new_count == 0)
+        {
+          // Delete all values...
+          ippDeleteAttribute(od->device_attrs, old_attr);
+          continue;
+        }
 
-	    case IPP_TAG_STRING :
-		for (i = old_count - 1; i >= (size_t)end; i --)
-		{
-		  cups_len_t	datalen;// Length of string
-		  void		*data = ippGetOctetString(old_attr, i, &datalen);
-					// String
+        // Build the updated attribute in a temporary message.  Values are set
+        // in ascending order since ippSetXxx can only append one value at a
+        // time...
+        temp     = ippNew();
+        new_attr = ippCopyAttribute(temp, old_attr, /*quickcopy*/false);
 
-		  ippSetOctetString(od->device_attrs, &old_attr, i + offset, data, datalen);
-		}
-		break;
+        if (new_count < old_count)
+          ippDeleteValues(temp, &new_attr, 0, old_count - new_count);
 
-	    case IPP_TAG_DATE :
-		for (i = old_count - 1; i >= (size_t)end; i --)
-		  ippSetDate(od->device_attrs, &old_attr, i + offset, ippGetDate(old_attr, i));
-		break;
+        for (i = 0, ok = new_attr != NULL; ok && i < new_count; i ++)
+        {
+          if (i < (size_t)start)
+            ok = copy_value(temp, &new_attr, i, old_attr, i);
+          else if (i < (size_t)start + count)
+            ok = copy_value(temp, &new_attr, i, attr, i - (size_t)start);
+          else
+            ok = copy_value(temp, &new_attr, i, old_attr, i - count + range_count);
+        }
 
-	    case IPP_TAG_RESOLUTION :
-		for (i = old_count - 1; i >= (size_t)end; i --)
-		{
-		  int		xres,	// X resolution
-				yres;	// Y resolution
-		  ipp_res_t	units;	// Units
+        if (ok && ippGetCount(new_attr) == new_count)
+        {
+          ippDeleteAttribute(od->device_attrs, old_attr);
+          ippCopyAttribute(od->device_attrs, new_attr, /*quickcopy*/false);
+        }
+        else
+        {
+          // Syntax not supported...
+          papplClientRespondIPPUnsupported(client, attr);
+        }
 
-		  xres = ippGetResolution(old_attr, i, &yres, &units);
-		  ippSetResolution(od->device_attrs, &old_attr, i + offset, units, xres, yres);
-		}
-		break;
-
-	    case IPP_TAG_RANGE :
-		for (i = old_count - 1; i >= (size_t)end; i --)
-		{
-		  int upper, lower = ippGetRange(old_attr, i, &upper);
-				      // Range
-
-		  ippSetRange(od->device_attrs, &old_attr, i + offset, lower, upper);
-		}
-		break;
-
-	    case IPP_TAG_BEGIN_COLLECTION :
-		for (i = old_count - 1; i >= (size_t)end; i --)
-		  ippSetCollection(od->device_attrs, &old_attr, i + offset, ippGetCollection(old_attr, i));
-		break;
-
-	    case IPP_TAG_TEXTLANG :
-	    case IPP_TAG_NAMELANG :
-	    case IPP_TAG_TEXT :
-	    case IPP_TAG_NAME :
-	    case IPP_TAG_KEYWORD :
-	    case IPP_TAG_URI :
-	    case IPP_TAG_URISCHEME :
-	    case IPP_TAG_CHARSET :
-	    case IPP_TAG_LANGUAGE :
-	    case IPP_TAG_MIMETYPE :
-		for (i = old_count - 1; i >= (size_t)end; i --)
-		  ippSetString(od->device_attrs, &old_attr, i + offset, ippGetString(old_attr, i, NULL));
-		break;
-	  }
-	}
-
-	switch (value_tag)
-	{
-	  default :
-	      // Syntax not supported...
-	      papplClientRespondIPPUnsupported(client, attr);
-	      break;
-
-	  case IPP_TAG_INTEGER :
-	  case IPP_TAG_ENUM :
-	      for (i = (size_t)end; i >= (size_t)start; i --)
-		ippSetInteger(od->device_attrs, &old_attr, i, ippGetInteger(attr, i - (size_t)start));
-	      break;
-
-	  case IPP_TAG_BOOLEAN :
-	      for (i = (size_t)end; i >= (size_t)start; i --)
-		ippSetBoolean(od->device_attrs, &old_attr, i, ippGetBoolean(attr, i - (size_t)start));
-	      break;
-
-	  case IPP_TAG_STRING :
-	      for (i = (size_t)end; i >= (size_t)start; i --)
-	      {
-		cups_len_t datalen;	// Length of string
-		void *data = ippGetOctetString(attr, i - (size_t)start, &datalen);
-					// String
-
-		ippSetOctetString(od->device_attrs, &old_attr, i, data, datalen);
-	      }
-	      break;
-
-	  case IPP_TAG_DATE :
-	      for (i = (size_t)end; i >= (size_t)start; i --)
-		ippSetDate(od->device_attrs, &old_attr, i, ippGetDate(attr, i - (size_t)start));
-	      break;
-
-	  case IPP_TAG_RESOLUTION :
-	      for (i = (size_t)end; i >= (size_t)start; i --)
-	      {
-		int		xres,	// X resolution
-				yres;	// Y resolution
-		ipp_res_t	units;	// Units
-
-		xres = ippGetResolution(attr, i - (size_t)start, &yres, &units);
-		ippSetResolution(od->device_attrs, &old_attr, i, units, xres, yres);
-	      }
-	      break;
-
-	  case IPP_TAG_RANGE :
-	      for (i = (size_t)end; i >= (size_t)start; i --)
-	      {
-		int upper, lower = ippGetRange(attr, i - (size_t)start, &upper);
-					// Range
-
-		ippSetRange(od->device_attrs, &old_attr, i, lower, upper);
-	      }
-	      break;
-
-	  case IPP_TAG_BEGIN_COLLECTION :
-	      for (i = (size_t)end; i >= (size_t)start; i --)
-		ippSetCollection(od->device_attrs, &old_attr, i, ippGetCollection(attr, i - (size_t)start));
-	      break;
-
-	  case IPP_TAG_TEXTLANG :
-	  case IPP_TAG_NAMELANG :
-	  case IPP_TAG_TEXT :
-	  case IPP_TAG_NAME :
-	  case IPP_TAG_KEYWORD :
-	  case IPP_TAG_URI :
-	  case IPP_TAG_URISCHEME :
-	  case IPP_TAG_CHARSET :
-	  case IPP_TAG_LANGUAGE :
-	  case IPP_TAG_MIMETYPE :
-	      for (i = (size_t)end; i >= (size_t)start; i --)
-		ippSetString(od->device_attrs, &old_attr, i, ippGetString(attr, i - (size_t)start, NULL));
-	      break;
-	}
+        ippDelete(temp);
       }
       else
       {

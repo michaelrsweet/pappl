@@ -223,6 +223,7 @@ static void	*test_client_child(_pappl_testclient_t *data);
 static bool	test_client_max(pappl_system_t *system, const char *name);
 static bool	test_idle_shutdown(pappl_system_t *system);
 static bool	test_infra(pappl_system_t *system);
+static bool	test_infra_sparse(http_t *http, const char *uri, const char *resource, const char *device_uuid);
 static size_t	test_network_get_cb(pappl_system_t *system, void *data, size_t max_networks, pappl_network_t *networks);
 static bool	test_network_set_cb(pappl_system_t *system, void *data, size_t num_networks, pappl_network_t *networks);
 static bool	test_print_files(pappl_system_t *system, const char *prompt, const char *format, size_t num_files, const char * const *files);
@@ -4620,6 +4621,10 @@ test_infra(pappl_system_t *system)	// I - System
       ret = false;
   }
 
+  // Test sparse (name.NNN and name.SSS-EEE) output device attribute updates...
+  if (!test_infra_sparse(http, proxy_uri, resource, proxy_device_uuid))
+    ret = false;
+
   _papplTestBegin("infra: papplPrinterGetNumberOfJobs(itest)");
   if ((num_ijobs = papplPrinterGetNumberOfJobs(itest)) > 0)
   {
@@ -4652,6 +4657,132 @@ test_infra(pappl_system_t *system)	// I - System
       _papplTestEndMessage(false, "No jobs");
 
     ret = false;
+  }
+
+  return (ret);
+}
+
+
+//
+// 'test_infra_sparse()' - Test sparse Update-Output-Device-Attributes updates.
+//
+
+static bool				// O - `true` on success, `false` on failure
+test_infra_sparse(
+    http_t     *http,			// I - HTTP connection
+    const char *uri,			// I - Infrastructure printer URI
+    const char *resource,		// I - Resource path
+    const char *device_uuid)		// I - Output device UUID
+{
+  bool			ret = true;	// Return value
+  size_t		i,		// Looping var
+			j;		// Looping var
+  ipp_t			*request,	// IPP request
+			*response;	// IPP response
+  ipp_attribute_t	*attr;		// Updated attribute
+  char			name[256],	// Base attribute name
+			values[256],	// Current values
+			*ptr;		// Pointer into name/values
+  static const struct
+  {
+    const char		*name;		// Attribute name for update
+    ipp_tag_t		value_tag;	// Value tag
+    int			num_values;	// Number of values or `0` for delete
+    const char		*values[3];	// Values
+    ipp_status_t	status;		// Expected status
+    const char		*expected;	// Expected values after update
+    const char		*name2;		// Second (enum) attribute in the same request, if any
+  }			tests[] =
+  {					// Updates to apply, in order
+    { "smi2-sparse-test",     IPP_TAG_KEYWORD, 3, { "a", "b", "c" }, IPP_STATUS_OK, "a,b,c" },
+    { "smi2-sparse-test.1",   IPP_TAG_KEYWORD, 1, { "A" },           IPP_STATUS_OK, "A,b,c" },
+    { "smi2-sparse-test.2-3", IPP_TAG_KEYWORD, 1, { "B" },           IPP_STATUS_OK, "A,B" },
+    { "smi2-sparse-test.3",   IPP_TAG_KEYWORD, 2, { "C", "D" },      IPP_STATUS_OK, "A,B,C,D" },
+    { "smi2-sparse-test.2",   IPP_TAG_KEYWORD, 3, { "P", "Q", "R" }, IPP_STATUS_OK, "A,P,Q,R,C,D" },
+    { "smi2-sparse-test.1-2", IPP_TAG_KEYWORD, 0, { NULL },          IPP_STATUS_OK, "Q,R,C,D" },
+    { "smi2-sparse-test.6",   IPP_TAG_KEYWORD, 1, { "X" },           IPP_STATUS_ERROR_ATTRIBUTES_OR_VALUES, "Q,R,C,D" },
+    { "smi2-sparse-test.1-9", IPP_TAG_KEYWORD, 0, { NULL },          IPP_STATUS_OK, "" },
+    { "smi2-sparse-enum",     IPP_TAG_ENUM,    1, { "3" },           IPP_STATUS_OK, "3" },
+    { "smi2-sparse-enum.2",   IPP_TAG_ENUM,    1, { "4" },           IPP_STATUS_OK, "3,4" },
+    { "smi2-sparse-enum.1",   IPP_TAG_ENUM,    1, { "5" },           IPP_STATUS_OK, "5,4" },
+    { "smi2-sparse-enum.1",   IPP_TAG_KEYWORD, 1, { "idle" },        IPP_STATUS_ERROR_ATTRIBUTES_OR_VALUES, "5,4" },
+    { "smi2-sparse-enum.1x",  IPP_TAG_ENUM,    1, { "6" },           IPP_STATUS_ERROR_ATTRIBUTES_OR_VALUES, "5,4" },
+    { "smi2-sparse-enum.1",   IPP_TAG_ENUM,    1, { "7" },           IPP_STATUS_ERROR_ATTRIBUTES_OR_VALUES, "5,4", "smi2-sparse-enum.5" },
+    { "printer-state",        IPP_TAG_ENUM,    1, { "3" },           IPP_STATUS_OK, "3" },
+    { "printer-state.1",      IPP_TAG_ENUM,    1, { "4" },           IPP_STATUS_ERROR_ATTRIBUTES_OR_VALUES, "3" }
+  };
+
+
+  for (i = 0; i < (sizeof(tests) / sizeof(tests[0])); i ++)
+  {
+    _papplTestBegin("infra: Update-Output-Device-Attributes(%s)", tests[i].name);
+
+    request = ippNewRequest(IPP_OP_UPDATE_OUTPUT_DEVICE_ATTRIBUTES);
+    ippAddString(request, IPP_TAG_OPERATION, IPP_TAG_URI, "printer-uri", NULL, uri);
+    ippAddString(request, IPP_TAG_OPERATION, IPP_TAG_NAME, "requesting-user-name", NULL, cupsGetUser());
+    ippAddString(request, IPP_TAG_OPERATION, IPP_TAG_URI, "output-device-uuid", NULL, device_uuid);
+
+    if (tests[i].num_values && tests[i].value_tag == IPP_TAG_ENUM)
+    {
+      attr = ippAddInteger(request, IPP_TAG_PRINTER, IPP_TAG_ENUM, tests[i].name, atoi(tests[i].values[0]));
+      for (j = 1; j < (size_t)tests[i].num_values; j ++)
+        ippSetInteger(request, &attr, j, atoi(tests[i].values[j]));
+    }
+    else if (tests[i].num_values)
+      ippAddStrings(request, IPP_TAG_PRINTER, tests[i].value_tag, tests[i].name, (size_t)tests[i].num_values, NULL, tests[i].values);
+    else
+      ippAddOutOfBand(request, IPP_TAG_PRINTER, IPP_TAG_DELETEATTR, tests[i].name);
+
+    if (tests[i].name2)
+      ippAddInteger(request, IPP_TAG_PRINTER, IPP_TAG_ENUM, tests[i].name2, 8);
+
+    response = cupsDoRequest(http, request, resource);
+
+    if (cupsGetError() != tests[i].status)
+    {
+      _papplTestEndMessage(false, "Got %s, expected %s", ippErrorString(cupsGetError()), ippErrorString(tests[i].status));
+      ippDelete(response);
+      ret = false;
+      continue;
+    }
+
+    ippDelete(response);
+
+    request = ippNewRequest(IPP_OP_GET_OUTPUT_DEVICE_ATTRIBUTES);
+    ippAddString(request, IPP_TAG_OPERATION, IPP_TAG_URI, "printer-uri", NULL, uri);
+    ippAddString(request, IPP_TAG_OPERATION, IPP_TAG_NAME, "requesting-user-name", NULL, cupsGetUser());
+    ippAddString(request, IPP_TAG_OPERATION, IPP_TAG_URI, "output-device-uuid", NULL, device_uuid);
+
+    response = cupsDoRequest(http, request, resource);
+
+    cupsCopyString(name, tests[i].name, sizeof(name));
+    if ((ptr = strchr(name, '.')) != NULL)
+      *ptr = '\0';			// Strip range from name
+
+    values[0] = '\0';
+    if ((attr = ippFindAttribute(response, name, IPP_TAG_ZERO)) != NULL)
+    {
+      for (j = 0, ptr = values; j < ippGetCount(attr); j ++)
+      {
+        if (ippGetValueTag(attr) == IPP_TAG_ENUM)
+          snprintf(ptr, sizeof(values) - (size_t)(ptr - values), "%s%d", j ? "," : "", ippGetInteger(attr, j));
+        else
+          snprintf(ptr, sizeof(values) - (size_t)(ptr - values), "%s%s", j ? "," : "", ippGetString(attr, j, NULL));
+        ptr += strlen(ptr);
+      }
+    }
+
+    ippDelete(response);
+
+    if (strcmp(values, tests[i].expected))
+    {
+      _papplTestEndMessage(false, "Got '%s', expected '%s'", values, tests[i].expected);
+      ret = false;
+    }
+    else
+    {
+      _papplTestEndMessage(true, "'%s'", values);
+    }
   }
 
   return (ret);

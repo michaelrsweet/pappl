@@ -4691,6 +4691,7 @@ test_infra_sparse(
     const char		*values[3];	// Values
     ipp_status_t	status;		// Expected status
     const char		*expected;	// Expected values after update
+    const char		*name2;		// Second (enum) attribute in the same request, if any
   }			tests[] =
   {					// Updates to apply, in order
     { "smi2-sparse-test",     IPP_TAG_KEYWORD, 3, { "a", "b", "c" }, IPP_STATUS_OK, "a,b,c" },
@@ -4704,7 +4705,11 @@ test_infra_sparse(
     { "smi2-sparse-enum",     IPP_TAG_ENUM,    1, { "3" },           IPP_STATUS_OK, "3" },
     { "smi2-sparse-enum.2",   IPP_TAG_ENUM,    1, { "4" },           IPP_STATUS_OK, "3,4" },
     { "smi2-sparse-enum.1",   IPP_TAG_ENUM,    1, { "5" },           IPP_STATUS_OK, "5,4" },
-    { "smi2-sparse-enum.1",   IPP_TAG_KEYWORD, 1, { "idle" },        IPP_STATUS_ERROR_ATTRIBUTES_OR_VALUES, "5,4" }
+    { "smi2-sparse-enum.1",   IPP_TAG_KEYWORD, 1, { "idle" },        IPP_STATUS_ERROR_ATTRIBUTES_OR_VALUES, "5,4" },
+    { "smi2-sparse-enum.1x",  IPP_TAG_ENUM,    1, { "6" },           IPP_STATUS_ERROR_ATTRIBUTES_OR_VALUES, "5,4" },
+    { "smi2-sparse-enum.1",   IPP_TAG_ENUM,    1, { "7" },           IPP_STATUS_ERROR_ATTRIBUTES_OR_VALUES, "5,4", "smi2-sparse-enum.5" },
+    { "printer-state",        IPP_TAG_ENUM,    1, { "3" },           IPP_STATUS_OK, "3" },
+    { "printer-state.1",      IPP_TAG_ENUM,    1, { "4" },           IPP_STATUS_ERROR_ATTRIBUTES_OR_VALUES, "3" }
   };
 
 
@@ -4727,6 +4732,9 @@ test_infra_sparse(
       ippAddStrings(request, IPP_TAG_PRINTER, tests[i].value_tag, tests[i].name, (size_t)tests[i].num_values, NULL, tests[i].values);
     else
       ippAddOutOfBand(request, IPP_TAG_PRINTER, IPP_TAG_DELETEATTR, tests[i].name);
+
+    if (tests[i].name2)
+      ippAddInteger(request, IPP_TAG_PRINTER, IPP_TAG_ENUM, tests[i].name2, 8);
 
     response = cupsDoRequest(http, request, resource);
 

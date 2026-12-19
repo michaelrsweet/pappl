@@ -22,6 +22,7 @@ v1.4.14 - YYYY-MM-DD
 - Fixed a job purge regression when documents take longer than 60 seconds to be
   submitted (Issue #465)
 - Fixed Send-Document requests against closed jobs.
+- Fixed SNMP supply levels for out-of-range values.
 
 
 v1.4.13 - 2026-11-27

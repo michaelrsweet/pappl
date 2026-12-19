@@ -227,10 +227,10 @@ _papplJobCopyDocumentData(
 
   papplLogJob(job, PAPPL_LOGLEVEL_INFO, "Received %lu bytes of document data.", (unsigned long)total);
 
-  job->fd = -1;
-
   // Submit the job for processing...
   _papplJobSubmitFile(job, filename, format, client->request, last_document);
+
+  job->fd = -1;
 
   complete_job:
 

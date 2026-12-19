@@ -752,18 +752,18 @@ asn1_get_integer(
   if (*buffer >= bufend || length == 0)
     return (0);
 
-  if (length > sizeof(int))
+  if (length > (unsigned)(bufend - *buffer))
   {
-    if (length > (unsigned)(bufend - *buffer))
-      *buffer = bufend;
-    else
-      (*buffer) += length;
-
+    *buffer = bufend;
     return (0);
   }
 
   switch (length)
   {
+    default :
+        value = 0;
+        break;
+
     case 1 :
         if (**buffer & 0x80)
           value = **buffer - 0x100;

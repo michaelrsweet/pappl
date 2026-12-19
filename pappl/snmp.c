@@ -910,27 +910,31 @@ asn1_get_packed(
     unsigned char **buffer,		// IO - Pointer in buffer
     unsigned char *bufend)		// I  - End of buffer
 {
-  long	value;				// Value
+  long		value;			// Value
+  size_t	bits;			// Number of bits in value
 
 
   if (*buffer >= bufend)
     return (0);
 
   value = 0;
+  bits  = 0;
 
   while (*buffer < bufend && (**buffer & 128))
   {
     value = (value << 7) | (**buffer & 127);
     (*buffer) ++;
+    bits += 7;
   }
 
   if (*buffer < bufend)
   {
     value = (value << 7) | **buffer;
     (*buffer) ++;
+    bits += 7;
   }
 
-  if (value > INT_MAX)
+  if (value > INT_MAX || bits >= (sizeof(value) * 8))
     return (0);
   else
     return ((int)value);

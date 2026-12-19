@@ -509,7 +509,7 @@ papplJobOpenFile(
   if (!directory)
     directory = job->system->directory;
 
-  if (mkdir(directory, 0777) && errno != EEXIST)
+  if (mkdir(directory, 0700) && errno != EEXIST)
   {
     papplLogJob(job, PAPPL_LOGLEVEL_FATAL, "Unable to create spool directory '%s': %s", directory, strerror(errno));
     return (-1);
@@ -564,7 +564,7 @@ papplJobOpenFile(
   if (!strcmp(mode, "r"))
     return (open(fname, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_BINARY));
   else if (!strcmp(mode, "w"))
-    return (open(fname, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC | O_BINARY, 0400));
+    return (open(fname, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC | O_BINARY, 0600));
   else if (!strcmp(mode, "x"))
     return (unlink(fname));
   else

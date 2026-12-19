@@ -790,11 +790,15 @@ papplSystemRun(pappl_system_t *system)	// I - System
 	{
 	  if ((client = _papplClientCreate(system, (int)system->listeners[i].fd)) != NULL)
 	  {
+	    cups_thread_t	tid;	// Client thread
+
 	    cupsMutexLock(&system->clients_mutex);
 	    system->num_clients ++;
 	    cupsMutexUnlock(&system->clients_mutex);
 
-	    if ((client->thread_id = cupsThreadCreate((void *(*)(void *))_papplClientRun, client)) == CUPS_THREAD_INVALID)
+	    // Don't use the client after the thread starts since it may already
+	    // have been freed...
+	    if ((tid = cupsThreadCreate((void *(*)(void *))_papplClientRun, client)) == CUPS_THREAD_INVALID)
 	    {
 	      // Unable to create client thread...
 	      papplLog(system, PAPPL_LOGLEVEL_ERROR, "Unable to create client thread: %s", strerror(errno));
@@ -802,7 +806,7 @@ papplSystemRun(pappl_system_t *system)	// I - System
 	    }
 	    else
 	    {
-	      cupsThreadDetach(client->thread_id);
+	      cupsThreadDetach(tid);
 	    }
 	  }
 	}

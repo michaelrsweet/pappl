@@ -907,7 +907,7 @@ _papplJobProcessRaster(
         break;
     }
 
-    if (!job->is_canceled && y < header.cupsHeight)
+    if (!job->is_canceled && y < header.cupsHeight && !client->timed_out)
     {
       // Discard excess lines from client...
       while (y < header.cupsHeight)
@@ -968,7 +968,7 @@ _papplJobProcessRaster(
     }
     else if (y < header.cupsHeight)
     {
-      papplLogJob(job, PAPPL_LOGLEVEL_ERROR, "Unable to read page from raster stream from client - %s", cupsGetErrorString());
+      papplLogJob(job, PAPPL_LOGLEVEL_ERROR, "Unable to read page from raster stream from client: %s", client->timed_out ? "timed out." : cupsGetErrorString());
       job->state = IPP_JSTATE_ABORTED;
       break;
     }
@@ -990,7 +990,7 @@ _papplJobProcessRaster(
 
   papplJobDeletePrintOptions(options);
 
-  if (httpGetState(client->http) == HTTP_STATE_POST_RECV)
+  if (httpGetState(client->http) == HTTP_STATE_POST_RECV && !client->timed_out)
   {
     // Flush excess data...
     char	buffer[8192];		// Read buffer

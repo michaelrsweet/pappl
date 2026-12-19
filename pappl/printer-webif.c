@@ -1324,7 +1324,7 @@ _papplPrinterWebJobs(
   {
     char	url[1024];		// URL for Cancel All Jobs
 
-    httpAssembleURIf(HTTP_URI_CODING_ALL, url, sizeof(url), "https", NULL, client->host_field, client->host_port, "%s/cancelall", printer->uriname);
+    httpAssembleURIf(HTTP_URI_CODING_ALL, url, sizeof(url), _papplClientGetAuthWebScheme(client), NULL, client->host_field, client->host_port, "%s/cancelall", printer->uriname);
 
     papplClientHTMLPrinterHeader(client, printer, _PAPPL_LOC("Jobs"), refresh ? 10 : 0, _PAPPL_LOC("Cancel All Jobs"), url);
   }

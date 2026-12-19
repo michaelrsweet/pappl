@@ -1634,6 +1634,8 @@ default_system_cb(
         soptions = PAPPL_SOPTIONS_NONE;
       else if (!strcmp(valptr, "dnssd-host") || !strncmp(valptr, "dnssd-host,", 11))
         soptions |= PAPPL_SOPTIONS_DNSSD_HOST;
+      else if (!strcmp(valptr, "lenient-validate-job") || !strncmp(valptr, "lenient-validate-job,", 21))
+        soptions |= PAPPL_SOPTIONS_LENIENT_VALIDATE_JOB;
       else if (!strcmp(valptr, "no-multi-queue") || !strncmp(valptr, "no-multi-queue,", 15))
         soptions &= (pappl_soptions_t)~PAPPL_SOPTIONS_MULTI_QUEUE;
       else if (!strcmp(valptr, "raw-socket") || !strncmp(valptr, "raw-socket,", 11))

@@ -6,6 +6,11 @@ Changes in v2.0b1 (YYYY-MM-DD)
 
 - Now require CUPS 2.5 or libcups 3.0 or higher.
 - Increased `PAPPL_MAX_TYPE` to 128 (Issue #268)
+- Added `PAPPL_SOPTIONS_LENIENT_VALIDATE_JOB` system option, "lenient-validate-job"
+  server option, and `PAPPL_LENIENT_VALIDATE_JOB` environment variable to make
+  Validate-Job ignore unsupported job template values like Print-Job and
+  Create-Job, for clients such as the CUPS "ipp" backend that abort jobs when
+  Validate-Job fails.
 - Added `PAPPL_SOPTIONS_NO_DNS_SD` system option to disable DNS-SD registrations
   (Issue #303)
 - Added `papplSystemGet/SetIdleShutdown` APIs to get/set the idle shutdown

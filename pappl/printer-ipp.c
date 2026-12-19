@@ -3010,7 +3010,13 @@ valid_job_attributes(
   _papplRWLockRead(client->printer);
 
   // Check the various job template attributes...
-  exact = ippGetOperation(client->request) == IPP_OP_VALIDATE_JOB;
+  //
+  // Validate-Job normally rejects unsupported values, while Print-Job and
+  // Create-Job ignore them.  Some clients (notably the CUPS "ipp" backend) send
+  // Validate-Job first and abort the job when it fails, so allow Validate-Job to
+  // ignore unsupported values too when PAPPL_SOPTIONS_LENIENT_VALIDATE_JOB is
+  // set.  "ipp-attribute-fidelity=true" still requests strict validation.
+  exact = ippGetOperation(client->request) == IPP_OP_VALIDATE_JOB && !(client->system->options & PAPPL_SOPTIONS_LENIENT_VALIDATE_JOB);
 
   if ((attr = ippFindAttribute(client->request, "ipp-attribute-fidelity", IPP_TAG_ZERO)) != NULL)
   {

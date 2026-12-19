@@ -103,6 +103,11 @@ _papplSystemConfigChanged(
 // - `PAPPL_SOPTIONS_NONE`: No options.
 // - `PAPPL_SOPTIONS_DNSSD_HOST`: When resolving DNS-SD service name collisions,
 //   use the DNS-SD hostname instead of a serial number or UUID.
+// - `PAPPL_SOPTIONS_LENIENT_VALIDATE_JOB`: Make Validate-Job ignore unsupported
+//   job template values, as Print-Job and Create-Job do, unless the client
+//   requests "ipp-attribute-fidelity".  This option is also enabled when the
+//   `PAPPL_LENIENT_VALIDATE_JOB` environment variable is set to "1", "yes", or
+//   "true".
 // - `PAPPL_SOPTIONS_WEB_LOG`: Include the log file web page.
 // - `PAPPL_SOPTIONS_MULTI_QUEUE`: Support multiple printers.
 // - `PAPPL_SOPTIONS_WEB_NETWORK`: Include the network settings web page.
@@ -161,6 +166,7 @@ papplSystemCreate(
   pappl_system_t	*system;	// System object
   const char		*tmpdir = papplGetTempDir();
 					// Temporary directory
+  const char		*env;		// Environment variable value
 
 
   if (!name)
@@ -183,6 +189,11 @@ papplSystemCreate(
 #if _WIN32
   options &= (pappl_soptions_t)~PAPPL_SOPTIONS_RAW_SOCKET;
 #endif // _WIN32
+
+  // Allow lenient Validate-Job to be enabled for any Printer Application
+  // without changes to the application...
+  if ((env = getenv("PAPPL_LENIENT_VALIDATE_JOB")) != NULL && (!strcmp(env, "1") || !strcasecmp(env, "yes") || !strcasecmp(env, "true")))
+    options |= PAPPL_SOPTIONS_LENIENT_VALIDATE_JOB;
 
   system->options           = options;
   system->start_time        = time(NULL);

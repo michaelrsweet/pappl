@@ -175,7 +175,7 @@ _papplJobCopyDocumentData(
     total += (size_t)bytes;
   }
 
-  if (bytes < 0)
+  if (bytes < 0 || client->timed_out)
   {
     // Got an error while reading the print data, so abort this job.
     close(job->fd);
@@ -183,7 +183,7 @@ _papplJobCopyDocumentData(
 
     unlink(filename);
 
-    papplClientRespondIPP(client, IPP_STATUS_ERROR_INTERNAL, "Unable to read print file.");
+    papplClientRespondIPP(client, IPP_STATUS_ERROR_INTERNAL, "Unable to read print file: %s", client->timed_out ? "timed out." : strerror(httpGetError(client->http)));
 
     goto abort_job;
   }

@@ -28,6 +28,7 @@ struct _pappl_client_s			// Client data
   char			*cookies;		// Request cookies, if any
   ipp_t			*request,		// IPP request
 			*response;		// IPP response
+  bool			timed_out;		// A read or write timed out
   time_t		start;			// Request start time
   http_state_t		operation;		// Request operation
   ipp_op_t		operation_id;		// IPP operation-id

@@ -15,7 +15,8 @@
 // Local functions...
 //
 
-static bool	eval_if_modified(pappl_client_t *client, _pappl_resource_t *r);
+static bool		eval_if_modified(pappl_client_t *client, _pappl_resource_t *r);
+static cups_bool_t	timeout_cb(http_t *http, void *data);
 
 
 //
@@ -78,7 +79,7 @@ _papplClientCreate(
     return (NULL);
   }
 
-  httpSetTimeout(client->http, 15.0, /*cb*/NULL, /*cb_data*/NULL);
+  httpSetTimeout(client->http, 15.0, timeout_cb, client);
 
   httpGetHostname(client->http, client->hostname, sizeof(client->hostname));
 
@@ -827,4 +828,20 @@ eval_if_modified(
 
   // Return the evaluation based on the last modified date, time, and size...
   return ((size != 0 && size != (off_t)r->length) || (date != 0 && date < r->last_modified) || (size == 0 && date == 0));
+}
+
+
+//
+// 'timeout_cb()' - Note that the client stopped sending or receiving data.
+//
+
+static cups_bool_t			// O - `CUPS_BOOL_FALSE` to stop waiting
+timeout_cb(http_t *http,		// I - HTTP connection
+           void   *data)		// I - Client
+{
+  (void)http;
+
+  ((pappl_client_t *)data)->timed_out = true;
+
+  return (CUPS_BOOL_FALSE);
 }

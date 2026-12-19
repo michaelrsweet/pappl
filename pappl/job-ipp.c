@@ -107,11 +107,11 @@ _papplJobCopyDocumentData(
     pappl_client_t *client,		// I - Client
     pappl_job_t    *job)		// I - Job
 {
-  char			filename[1024],	// Filename buffer
-			buffer[4096];	// Copy buffer
-  ssize_t		bytes,		// Bytes read
-			total = 0;	// Total bytes copied
-  cups_array_t		*ra;		// Attributes to send in response
+  char		filename[1024],		// Filename buffer
+		buffer[4096];		// Copy buffer
+  ssize_t	bytes,			// Bytes read
+		total = 0;		// Total bytes copied
+  cups_array_t	*ra;			// Attributes to send in response
 
 
   // If we have a PWG or Apple raster file, process it directly or return
@@ -135,7 +135,8 @@ _papplJobCopyDocumentData(
 
     _papplRWLockWrite(job);
 
-    job->state = IPP_JSTATE_PENDING;
+    job->state                   = IPP_JSTATE_PENDING;
+    job->printer->processing_job = job;
 
     _papplRWUnlock(job);
     _papplRWUnlock(job->printer);

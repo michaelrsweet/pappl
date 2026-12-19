@@ -12,6 +12,8 @@ v1.4.14 - YYYY-MM-DD
   attribute (GHSA-prgm-7p9m-mv3x)
 - SECURITY-3.3: Fixed scaled image printing issues (GHSA-hhfj-7q47-59jw,
   GHSA-rwq7-c3hf-6q2g)
+- SECURITY-2.5: Fixed race condition between two raster jobs
+  (GHSA-m8px-5vrp-r2v3)
 - Dropped the "server-hostname" option for printer applications since all it
   did was set the system hostname (Issue #460)
 - Fixed listener throttling (Issue #457)

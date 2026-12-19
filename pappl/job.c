@@ -1180,10 +1180,17 @@ _papplPrinterCleanJobsNoLock(
   // are the only thread enumerating and can use cupsArrayGetFirst/Last...
   for (job = (pappl_job_t *)cupsArrayGetFirst(printer->active_jobs), clean_time = time(NULL) - 60; job; job = (pappl_job_t *)cupsArrayGetNext(printer->active_jobs))
   {
+    _papplRWLockWrite(job);
+
+    if (job->is_receiving)
+    {
+      _papplRWUnlock(job);
+      continue;
+    }
+
     if (job->state == IPP_JSTATE_HELD && job->num_documents == 0 && job->created < clean_time)
     {
       // Abort an incoming job without a print job
-      _papplRWLockWrite(job);
 
       papplLogJob(job, PAPPL_LOGLEVEL_ERROR, "Aborting due to lack of document data.");
       job->state     = IPP_JSTATE_ABORTED;
@@ -1196,14 +1203,14 @@ _papplPrinterCleanJobsNoLock(
 	printer->processing_job = NULL;
 
       _papplSystemAddEventNoLock(job->system, printer, job, PAPPL_EVENT_JOB_COMPLETED, NULL);
-
-      _papplRWUnlock(job);
     }
     else if (job->state == IPP_JSTATE_HELD && job->num_documents == 0 && (!next_time || next_time > (job->created + 60)))
     {
       // Save the next time we need to do this...
       next_time = job->created + 60;
     }
+
+    _papplRWUnlock(job);
   }
 
   // Check whether we have any completed jobs to clean...

@@ -49,6 +49,7 @@
 //   client-max           Simulated max clients and requests tests
 //   idle-shutdown        Test idle shutdown functionality
 //   infra                Test shared infrastructure extensions support
+//   job-cleanup          IPP job cleanup tests
 //   jpeg                 JPEG image tests
 //   pdf                  PDF file tests
 //   png                  PNG image tests
@@ -221,6 +222,9 @@ static bool	test_api_printer_cb(pappl_printer_t *printer, _pappl_testprinter_t *
 static bool	test_client(pappl_system_t *system);
 static void	*test_client_child(_pappl_testclient_t *data);
 static bool	test_client_max(pappl_system_t *system, const char *name);
+#ifdef HAVE_LIBJPEG
+static bool	test_job_cleanup(pappl_system_t *system);
+#endif // HAVE_LIBJPEG
 static bool	test_idle_shutdown(pappl_system_t *system);
 static bool	test_infra(pappl_system_t *system);
 static size_t	test_network_get_cb(pappl_system_t *system, void *data, size_t max_networks, pappl_network_t *networks);
@@ -762,6 +766,7 @@ main(int  argc,				// I - Number of command-line arguments
 		cupsArrayAdd(testdata.names, "api");
 		cupsArrayAdd(testdata.names, "client");
 		cupsArrayAdd(testdata.names, "infra");
+		cupsArrayAdd(testdata.names, "job-cleanup");
 		cupsArrayAdd(testdata.names, "jpeg");
 		cupsArrayAdd(testdata.names, "pdf");
 		cupsArrayAdd(testdata.names, "png");
@@ -1558,11 +1563,19 @@ run_tests(_pappl_testdata_t *testdata)	// I - Testing data
         ret = (void *)1;
     }
 #ifdef HAVE_LIBJPEG
+    else if (!strcmp(name, "job-cleanup"))
+    {
+      if (!test_job_cleanup(testdata->system))
+        ret = (void *)1;
+    }
     else if (!strcmp(name, "jpeg"))
     {
       if (!test_print_files(testdata->system, "jpeg", "image/jpeg", sizeof(jpeg_files) / sizeof(jpeg_files[0]), jpeg_files))
         ret = (void *)1;
     }
+#else
+    else if (!strcmp(name, "job-cleanup"))
+      puts("job-cleanup: SKIP (JPEG support unavailable)");
 #endif // HAVE_LIBJPEG
     else if (!strcmp(name, "pdf"))
     {
@@ -4056,6 +4069,207 @@ test_client(pappl_system_t *system)	// I - System
 }
 
 
+#ifdef HAVE_LIBJPEG
+//
+// 'cleanup_job_request()' - Create an IPP request for a cleanup test job.
+//
+
+static ipp_t *                       // O - IPP request
+cleanup_job_request(ipp_op_t op,     // I - Operation
+                    const char *uri, // I - Printer URI
+                    int job_id)      // I - Job ID, or 0 to create a job
+{
+  ipp_t *request = ippNewRequest(op); // IPP request
+
+  ippAddString(request, IPP_TAG_OPERATION, IPP_CONST_TAG(IPP_TAG_URI), "printer-uri", NULL, uri);
+  ippAddString(request, IPP_TAG_OPERATION, IPP_TAG_NAME, "requesting-user-name", NULL, cupsGetUser());
+  if (job_id > 0)
+    ippAddInteger(request, IPP_TAG_OPERATION, IPP_TAG_INTEGER, "job-id", job_id);
+
+  return (request);
+}
+
+
+//
+// 'cleanup_job_value()' - Read a job ID or state from a successful IPP response.
+//
+
+static int                            // O - Attribute value, or 0 on error
+cleanup_job_value(http_t *http,        // I - HTTP connection
+                  ipp_op_t op,         // I - Operation
+                  const char *uri,     // I - Printer URI
+                  int job_id)          // I - Job ID, or 0 to create a job
+{
+  ipp_t *response;                     // IPP response
+  int   value = 0;                     // Attribute value
+
+  response = cupsDoRequest(http, cleanup_job_request(op, uri, job_id), "/ipp/print");
+  if (response && ippGetStatusCode(response) < IPP_STATUS_ERROR_BAD_REQUEST)
+    value = ippGetInteger(ippFindAttribute(response, job_id ? "job-state" : "job-id", job_id ? IPP_TAG_ENUM : IPP_TAG_INTEGER), 0);
+  ippDelete(response);
+
+  return (value);
+}
+
+
+//
+// 'test_job_cleanup()' - Verify job expiry and delayed, paused uploads over IPP.
+//
+
+static bool				// O - `true` on success, `false` on failure
+test_job_cleanup(
+    pappl_system_t *system)		// I - Running system
+{
+  const char	*resource = "/ipp/print"; // Printer resource
+  const char	*filename = "portrait-gray.jpg"; // JPEG fixture
+  http_t	*control = NULL;	// Connection for querying job states
+  http_t	*upload = NULL;		// Connection for sending the document
+  http_status_t	status;			// Send-Document HTTP status
+  ipp_t		*request;		// Send-Document request
+  ipp_t		*response;		// Send-Document response
+  FILE		*file = NULL;		// JPEG document
+  char		uri[1024];		// Printer URI
+  char		buffer[8192];		// Document data
+  size_t	bytes;			// Bytes read from file
+  int		delayed;		// Job whose client starts sending late
+  int		abandoned;		// Job whose client never sends a document
+  int		state;			// Last IPP job state observed
+  time_t	deadline;		// End of a timed wait
+  const char	*failure = NULL;	// Failure message
+
+
+  _papplTestBegin("job-cleanup: Create jobs with no document");
+  if ((control = connect_to_printer(system, false, uri, sizeof(uri))) == NULL ||
+      (delayed = cleanup_job_value(control, IPP_OP_CREATE_JOB, uri, 0)) <= 0 ||
+      (abandoned = cleanup_job_value(control, IPP_OP_CREATE_JOB, uri, 0)) <= 0)
+  {
+    failure = "Unable to create both IPP jobs";
+    goto done;
+  }
+  _papplTestEnd(true);
+
+  // Start close to the 60-second expiry, with time to send the first data.
+  _papplTestBegin("job-cleanup: Start sending after 50 seconds");
+  deadline = time(NULL) + 50;
+  while (time(NULL) < deadline)
+  {
+    _papplTestProgress();
+    sleep(5);
+  }
+
+  if (cleanup_job_value(control, IPP_OP_GET_JOB_ATTRIBUTES, uri, delayed) != IPP_JSTATE_HELD ||
+      cleanup_job_value(control, IPP_OP_GET_JOB_ATTRIBUTES, uri, abandoned) != IPP_JSTATE_HELD)
+  {
+    failure = "An empty job did not stay held before expiry";
+    goto done;
+  }
+
+  if (access(filename, R_OK))
+    filename = "testsuite/portrait-gray.jpg";
+  if ((file = fopen(filename, "rb")) == NULL ||
+      (upload = connect_to_printer(system, false, uri, sizeof(uri))) == NULL)
+  {
+    failure = "Unable to open the JPEG or connect to the printer";
+    goto done;
+  }
+
+  request = cleanup_job_request(IPP_OP_SEND_DOCUMENT, uri, delayed);
+  ippAddString(request, IPP_TAG_OPERATION, IPP_CONST_TAG(IPP_TAG_MIMETYPE), "document-format", NULL, "image/jpeg");
+  ippAddBoolean(request, IPP_TAG_OPERATION, "last-document", true);
+  status = cupsSendRequest(upload, request, resource, CUPS_LENGTH_VARIABLE);
+  ippDelete(request);
+  bytes = fread(buffer, 1, sizeof(buffer), file);
+  if (status != HTTP_STATUS_CONTINUE || !bytes ||
+      cupsWriteRequestData(upload, buffer, bytes) != HTTP_STATUS_CONTINUE || httpFlushWrite(upload) < 0)
+  {
+    failure = "Unable to start Send-Document";
+    goto done;
+  }
+  _papplTestEnd(true);
+
+  // The abandoned job confirms that normal cleanup ran after the older job
+  // crossed its expiry time. Send a byte every five seconds to keep each pause
+  // shorter than the HTTP read timeout.
+  _papplTestBegin("job-cleanup: Expire the abandoned job while Send-Document pauses");
+  deadline = time(NULL) + 25;
+  do
+  {
+    _papplTestProgress();
+    sleep(5);
+    state = cleanup_job_value(control, IPP_OP_GET_JOB_ATTRIBUTES, uri, abandoned);
+    if (state != IPP_JSTATE_HELD)
+      break;
+    if (fread(buffer, 1, 1, file) != 1 ||
+        cupsWriteRequestData(upload, buffer, 1) != HTTP_STATUS_CONTINUE || httpFlushWrite(upload) < 0)
+    {
+      failure = "Send-Document stopped before the abandoned job expired";
+      goto done;
+    }
+  }
+  while (time(NULL) < deadline);
+  if (state != IPP_JSTATE_ABORTED)
+  {
+    failure = "The abandoned job did not expire";
+    goto done;
+  }
+  if (cleanup_job_value(control, IPP_OP_GET_JOB_ATTRIBUTES, uri, delayed) != IPP_JSTATE_HELD)
+  {
+    failure = "Cleanup expired the paused upload";
+    goto done;
+  }
+  _papplTestEnd(true);
+
+  _papplTestBegin("job-cleanup: Resume Send-Document and print");
+  while ((bytes = fread(buffer, 1, sizeof(buffer), file)) > 0)
+  {
+    if (cupsWriteRequestData(upload, buffer, bytes) != HTTP_STATUS_CONTINUE)
+    {
+      failure = "Unable to resume Send-Document";
+      goto done;
+    }
+  }
+  if (ferror(file))
+  {
+    failure = "Unable to read the full JPEG document";
+    goto done;
+  }
+  response = cupsGetResponse(upload, resource);
+  if (!response || ippGetStatusCode(response) >= IPP_STATUS_ERROR_BAD_REQUEST)
+    failure = "Send-Document did not succeed";
+  ippDelete(response);
+  if (failure)
+    goto done;
+
+  deadline = time(NULL) + 20;
+  do
+  {
+    state = cleanup_job_value(control, IPP_OP_GET_JOB_ATTRIBUTES, uri, delayed);
+    if (state < IPP_JSTATE_PENDING || state >= IPP_JSTATE_CANCELED)
+      break;
+    sleep(1);
+  }
+  while (time(NULL) < deadline);
+  if (state == IPP_JSTATE_COMPLETED)
+    output_count ++;
+  else
+    failure = "The resumed job did not complete";
+
+  done:
+
+  if (file)
+    fclose(file);
+  httpClose(upload);
+  httpClose(control);
+  if (failure)
+    _papplTestEndMessage(false, "%s", failure);
+  else
+    _papplTestEnd(true);
+
+  return (!failure);
+}
+#endif // HAVE_LIBJPEG
+
+
 //
 // 'test_client_child()' - Test client child thread.
 //
@@ -5413,6 +5627,7 @@ usage(int status)			// I - Exit status
   puts("  client-max           Simulated max clients tests");
   puts("  idle-shutdown        Test idle shutdown functionality");
   puts("  infra                Test shared infrastructure extension support");
+  puts("  job-cleanup          IPP job cleanup tests");
   puts("  jpeg                 JPEG image tests");
   puts("  pdf                  PDF file tests");
   puts("  png                  PNG image tests");

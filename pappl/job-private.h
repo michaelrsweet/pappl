@@ -57,6 +57,7 @@ struct _pappl_job_s			// Job data
   ipp_jstate_t		state;			// "job-state" value
   pappl_jreason_t	state_reasons;		// "job-state-reasons" values
   bool			is_canceled;		// Has this job been canceled?
+  bool			is_receiving;		// Receiving/submitting an IPP document?
   char			*message;		// "job-state-message" value
   pappl_loglevel_t	msglevel;		// "job-state-message" log level
   time_t		created,		// "[date-]time-at-creation" value

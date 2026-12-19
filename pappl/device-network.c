@@ -1907,12 +1907,22 @@ pappl_socket_supplies(
   {
     int percent;			// Supply level
 
-    if (sock->max_capacities[i] > 0 && sock->levels[i]  >= 0)
-      percent = 100 * sock->levels[i] / sock->max_capacities[i];
+    // Guard against really large "max capacity" values...
+    if (sock->max_capacities[i] > 0 && sock->max_capacities[i] < 0x100000 && sock->levels[i] >= 0)
+    {
+      if (sock->levels[i] > sock->max_capacities[i])
+        percent = 100;
+      else
+        percent = 100 * sock->levels[i] / sock->max_capacities[i];
+    }
     else if (sock->levels[i] >= 0 && sock->levels[i] <= 100)
+    {
       percent = sock->levels[i];
+    }
     else
+    {
       percent = 50;
+    }
 
     if (sock->supplies[i].is_consumed)
       sock->supplies[i].level = percent;

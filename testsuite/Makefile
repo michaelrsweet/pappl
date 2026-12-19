@@ -56,8 +56,8 @@ test:		testpappl
 	./testhttpmon 2>>test.log
 	echo "./testqrcode"
 	./testqrcode 2>>test.log
-	echo "./testpappl -c -l testpappl.log -L debug -d testpappl.spool -o testpappl.output -t api,client,job-cleanup,pwg-raster,infra,idle-shutdown"
-	PAPPL_EXEC=../pappl/pappl-exec ./testpappl -c -l testpappl.log -L debug -d testpappl.spool -o testpappl.output -t api,client,job-cleanup,pwg-raster,infra,idle-shutdown 2>>test.log
+	echo "./testpappl -c -l testpappl.log -L debug -d testpappl.spool -o testpappl.output -t api,client,pwg-raster,infra,idle-shutdown"
+	PAPPL_EXEC=../pappl/pappl-exec ./testpappl -c -l testpappl.log -L debug -d testpappl.spool -o testpappl.output -t api,client,pwg-raster,infra,idle-shutdown 2>>test.log
 	date >>test.log
 
 

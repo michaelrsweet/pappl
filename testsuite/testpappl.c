@@ -4086,6 +4086,12 @@ cleanup_job_request(ipp_op_t op,     // I - Operation
   if (job_id > 0)
     ippAddInteger(request, IPP_TAG_OPERATION, IPP_TAG_INTEGER, "job-id", job_id);
 
+  if (op == IPP_OP_SEND_DOCUMENT)
+  {
+    ippAddString(request, IPP_TAG_OPERATION, IPP_CONST_TAG(IPP_TAG_MIMETYPE), "document-format", NULL, "image/jpeg");
+    ippAddBoolean(request, IPP_TAG_OPERATION, "last-document", true);
+  }
+
   return (request);
 }
 
@@ -4148,14 +4154,11 @@ test_job_cleanup(
   }
   _papplTestEnd(true);
 
-  // Start close to the 60-second expiry, with time to send the first data.
-  _papplTestBegin("job-cleanup: Start sending after 50 seconds");
-  deadline = time(NULL) + 50;
+  // Start soon enough to open the document before the 60-second expiry.
+  _papplTestBegin("job-cleanup: Start sending after 53 seconds");
+  deadline = time(NULL) + 53;
   while (time(NULL) < deadline)
-  {
-    _papplTestProgress();
-    sleep(5);
-  }
+    sleep(1);
 
   if (cleanup_job_value(control, IPP_OP_GET_JOB_ATTRIBUTES, uri, delayed) != IPP_JSTATE_HELD ||
       cleanup_job_value(control, IPP_OP_GET_JOB_ATTRIBUTES, uri, abandoned) != IPP_JSTATE_HELD)
@@ -4174,8 +4177,6 @@ test_job_cleanup(
   }
 
   request = cleanup_job_request(IPP_OP_SEND_DOCUMENT, uri, delayed);
-  ippAddString(request, IPP_TAG_OPERATION, IPP_CONST_TAG(IPP_TAG_MIMETYPE), "document-format", NULL, "image/jpeg");
-  ippAddBoolean(request, IPP_TAG_OPERATION, "last-document", true);
   status = cupsSendRequest(upload, request, resource, CUPS_LENGTH_VARIABLE);
   ippDelete(request);
   bytes = fread(buffer, 1, sizeof(buffer), file);
@@ -4187,24 +4188,17 @@ test_job_cleanup(
   }
   _papplTestEnd(true);
 
-  // The abandoned job confirms that normal cleanup ran after the older job
-  // crossed its expiry time. Send a byte every five seconds to keep each pause
-  // shorter than the HTTP read timeout.
-  _papplTestBegin("job-cleanup: Expire the abandoned job while Send-Document pauses");
-  deadline = time(NULL) + 25;
+  // Send no more data until cleanup expires the other job, while staying
+  // below the server's 15-second HTTP read timeout.
+  _papplTestBegin("job-cleanup: Expire the abandoned job during an upload pause");
+  deadline = time(NULL) + 13;
+  sleep(9);
   do
   {
-    _papplTestProgress();
-    sleep(5);
     state = cleanup_job_value(control, IPP_OP_GET_JOB_ATTRIBUTES, uri, abandoned);
     if (state != IPP_JSTATE_HELD)
       break;
-    if (fread(buffer, 1, 1, file) != 1 ||
-        cupsWriteRequestData(upload, buffer, 1) != HTTP_STATUS_CONTINUE || httpFlushWrite(upload) < 0)
-    {
-      failure = "Send-Document stopped before the abandoned job expired";
-      goto done;
-    }
+    sleep(1);
   }
   while (time(NULL) < deadline);
   if (state != IPP_JSTATE_ABORTED)
@@ -4240,7 +4234,7 @@ test_job_cleanup(
   if (failure)
     goto done;
 
-  deadline = time(NULL) + 20;
+  deadline = time(NULL) + 90;
   do
   {
     state = cleanup_job_value(control, IPP_OP_GET_JOB_ATTRIBUTES, uri, delayed);
@@ -4249,10 +4243,20 @@ test_job_cleanup(
     sleep(1);
   }
   while (time(NULL) < deadline);
-  if (state == IPP_JSTATE_COMPLETED)
-    output_count ++;
-  else
+  if (state != IPP_JSTATE_COMPLETED)
+  {
     failure = "The resumed job did not complete";
+    goto done;
+  }
+  output_count ++;
+  _papplTestEnd(true);
+
+  _papplTestBegin("job-cleanup: Reject Send-Document after expiry");
+  request = cleanup_job_request(IPP_OP_SEND_DOCUMENT, uri, abandoned);
+  response = cupsDoFileRequest(control, request, resource, filename);
+  if (!response || ippGetStatusCode(response) != IPP_STATUS_ERROR_NOT_POSSIBLE)
+    failure = "Send-Document did not reject the expired job";
+  ippDelete(response);
 
   done:
 

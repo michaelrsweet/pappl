@@ -130,7 +130,7 @@ _papplSNMPIsOIDPrefixed(
       return (0);
   }
 
-  return (i < _PAPPL_SNMP_MAX_OID);
+  return (i < _PAPPL_SNMP_MAX_OID && prefix[i] < 0);
 }
 
 
@@ -375,6 +375,12 @@ _papplSNMPWrite(
   if (oid[i] >= 0)
   {
     errno = E2BIG;
+    return (0);
+  }
+  else if (i < 2)
+  {
+    // Valid OIDs have at least 2 numbers...
+    errno = EINVAL;
     return (0);
   }
 

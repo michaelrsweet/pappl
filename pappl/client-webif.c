@@ -8,10 +8,6 @@
 // information.
 //
 
-//
-// Include necessary headers...
-//
-
 #include "pappl-private.h"
 #include <math.h>
 
@@ -263,7 +259,7 @@ papplClientGetForm(
       {
 	int ch = *bodyptr++;		// Name character
 
-	if (ch == '%' && isxdigit(bodyptr[0] & 255) && isxdigit(bodyptr[1] & 255))
+	if (ch == '%' && (bodyend - bodyptr) >= 2 && isxdigit(bodyptr[0] & 255) && isxdigit(bodyptr[1] & 255))
 	{
 	  // Hex-encoded character
 	  if (isdigit(*bodyptr))
@@ -294,7 +290,7 @@ papplClientGetForm(
       {
 	int ch = *bodyptr++;			// Name character
 
-	if (ch == '%' && isxdigit(bodyptr[0] & 255) && isxdigit(bodyptr[1] & 255))
+	if (ch == '%' && (bodyend - bodyptr) >= 2 && isxdigit(bodyptr[0] & 255) && isxdigit(bodyptr[1] & 255))
 	{
 	  // Hex-encoded character
 	  if (isdigit(*bodyptr))
@@ -352,7 +348,7 @@ papplClientGetForm(
       // Split out a line...
       for (line = bodyptr; bodyptr < bodyend; bodyptr ++)
       {
-        if (!memcmp(bodyptr, "\r\n", 2))
+        if ((bodyend - bodyptr) >= 2 && !memcmp(bodyptr, "\r\n", 2))
         {
           *bodyptr = '\0';
           bodyptr += 2;

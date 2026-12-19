@@ -129,6 +129,9 @@ struct _pappl_system_s			// System data
   pappl_pr_driver_cb_t	driver_cb;		// Printer driver initialization callback
   void			*driver_cbdata;		// Printer driver callback data
   ipp_t			*attrs;			// Static attributes for system
+  pappl_hlookup_t	access_lookups;		// Host name lookups for access callback
+  pappl_access_cb_t	access_cb;		// Client access callback
+  void			*access_cbdata;		// Client access callback data
   char			*auth_scheme;		// Authentication scheme
   pappl_auth_cb_t	auth_cb;		// Authentication callback
   void			*auth_cbdata;		// Authentication callback data
@@ -205,6 +208,7 @@ extern void		_papplSystemAddPrinter(pappl_system_t *system, pappl_printer_t *pri
 extern void		_papplSystemAddPrinterIcons(pappl_system_t *system, pappl_printer_t *printer) _PAPPL_PRIVATE;
 extern bool		_papplSystemAddSubscription(pappl_system_t *system, pappl_subscription_t *sub, int sub_id) _PAPPL_PRIVATE;
 
+extern bool		_papplSystemCheckAccess(pappl_system_t *system, const http_addr_t *addr, char *hostname, size_t hostsize) _PAPPL_PRIVATE;
 extern void		_papplSystemCleanSubscriptions(pappl_system_t *system, bool clean_all) _PAPPL_PRIVATE;
 extern void		_papplSystemConfigChanged(pappl_system_t *system) _PAPPL_PRIVATE;
 

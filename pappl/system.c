@@ -73,6 +73,52 @@ _papplSystemAddPrinterIcons(
 
 
 //
+// '_papplSystemCheckAccess()' - Check whether a client connection is allowed.
+//
+// The "hostname" buffer contains the numeric address on input and is updated
+// with the host name when lookups are enabled for network clients.
+//
+
+bool					// O - `true` to allow, `false` to deny
+_papplSystemCheckAccess(
+    pappl_system_t    *system,		// I - System
+    const http_addr_t *addr,		// I - Client address
+    char              *hostname,	// IO - Client host name
+    size_t            hostsize)		// I - Size of host name buffer
+{
+  if (system->access_lookups != PAPPL_HLOOKUP_OFF && addr->addr.sa_family != AF_LOCAL)
+  {
+    httpAddrLookup(addr, hostname, (cups_len_t)hostsize);
+
+    if (system->access_lookups == PAPPL_HLOOKUP_DOUBLE)
+    {
+      // Only use the host name if it resolves back to the client address...
+      http_addrlist_t	*addrlist,	// Addresses for host name
+			*current;	// Current address
+
+      addrlist = httpAddrGetList(hostname, AF_UNSPEC, NULL);
+
+      for (current = addrlist; current; current = current->next)
+      {
+        if (httpAddrIsEqual(addr, &current->addr))
+          break;
+      }
+
+      httpAddrFreeList(addrlist);
+
+      if (!current)
+        httpAddrGetString(addr, hostname, hostsize);
+    }
+  }
+
+  if (system->access_cb)
+    return ((system->access_cb)(system, addr, hostname, system->access_cbdata));
+  else
+    return (true);
+}
+
+
+//
 // '_papplSystemConfigChanged()' - Mark the system configuration as changed.
 //
 

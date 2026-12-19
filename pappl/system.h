@@ -21,6 +21,13 @@ extern "C" {
 // Types...
 //
 
+typedef enum pappl_hlookup_e		// Host name lookup mode
+{
+  PAPPL_HLOOKUP_OFF,				// Use numeric addresses
+  PAPPL_HLOOKUP_ON,				// Look up host names
+  PAPPL_HLOOKUP_DOUBLE				// Look up host names and verify they resolve back to the address
+} pappl_hlookup_t;
+
 typedef enum pappl_netconf_e		// Network configuration mode
 {
   PAPPL_NETCONF_OFF,				// Turn network interface off
@@ -105,6 +112,9 @@ typedef struct pappl_wifi_s		// Wi-Fi status/configuration information
 //
 // Callback function types...
 //
+
+typedef bool (*pappl_access_cb_t)(pappl_system_t *system, const http_addr_t *addr, const char *hostname, void *cb_data);
+					// Client access callback
 
 typedef http_status_t (*pappl_auth_cb_t)(pappl_client_t *client, const char *group, gid_t groupid, void *cb_data);
 					// Authentication callback
@@ -240,6 +250,7 @@ extern void		papplSystemRun(pappl_system_t *system) _PAPPL_PUBLIC;
 extern int		papplSystemRunExtCommand(pappl_system_t *system, pappl_printer_t *printer, pappl_job_t *job, const char **args, const char **env, int infd, int outfd, bool allow_networking) _PAPPL_PUBLIC;
 
 extern bool		papplSystemSaveState(pappl_system_t *system, const char *filename) _PAPPL_PUBLIC;
+extern void		papplSystemSetAccessCallback(pappl_system_t *system, pappl_hlookup_t lookups, pappl_access_cb_t access_cb, void *access_cbdata) _PAPPL_PUBLIC;
 extern void		papplSystemSetAdminGroup(pappl_system_t *system, const char *value) _PAPPL_PUBLIC;
 extern void		papplSystemSetAuthCallback(pappl_system_t *system, const char *auth_scheme, pappl_auth_cb_t auth_cb, void *auth_cbdata) _PAPPL_PUBLIC;
 extern void		papplSystemSetContact(pappl_system_t *system, pappl_contact_t *contact) _PAPPL_PUBLIC;

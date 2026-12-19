@@ -19,6 +19,7 @@
 //
 
 #  define _PAPPL_MAX_LISTENERS	32	// Maximum number of listener sockets
+#  define _PAPPL_SIGNAL_TIME	9	// Signal response time in seconds
 
 
 //
@@ -187,6 +188,8 @@ extern _pappl_mime_filter_t *_papplSystemFindMIMEFilter(pappl_system_t *system, 
 extern _pappl_resource_t *_papplSystemFindResourceForLanguage(pappl_system_t *system, const char *language) _PAPPL_PRIVATE;
 extern _pappl_resource_t *_papplSystemFindResourceForPath(pappl_system_t *system, const char *path) _PAPPL_PRIVATE;
 
+extern time_t		_papplSystemGetShutdownTimeNoLock(pappl_system_t *system) _PAPPL_PRIVATE;
+
 extern bool		_papplSystemIsShutdownNoLock(pappl_system_t *system) _PAPPL_PRIVATE;
 
 extern char		*_papplSystemMakeUUID(pappl_system_t *system, const char *printer_name, int job_id, char *buffer, size_t bufsize) _PAPPL_PRIVATE;
@@ -198,6 +201,9 @@ extern void		_papplSystemProcessIPP(pappl_client_t *client) _PAPPL_PRIVATE;
 extern bool		_papplSystemRegisterDNSSDNoLock(pappl_system_t *system) _PAPPL_PRIVATE;
 
 extern void		_papplSystemSetHostNameNoLock(pappl_system_t *system, const char *value) _PAPPL_PRIVATE;
+#  if !_WIN32
+extern void		_papplSystemSigtermHandler(int sig) _PAPPL_PRIVATE;
+#  endif // !_WIN32
 extern void		_papplSystemStatusUI(pappl_system_t *system) _PAPPL_PRIVATE;
 
 extern void		_papplSystemUnregisterDNSSDNoLock(pappl_system_t *system) _PAPPL_PRIVATE;

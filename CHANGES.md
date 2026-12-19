@@ -16,6 +16,8 @@ v1.4.14 - YYYY-MM-DD
   (GHSA-m8px-5vrp-r2v3)
 - Dropped the "server-hostname" option for printer applications since all it
   did was set the system hostname (Issue #460)
+- Updated signal shutdown handling to force a shutdown within 9 seconds and
+  reflect the signal shutdown in `papplSystemIsShutdown` (Issue #470)
 - Fixed listener throttling (Issue #457)
 - Fixed Send-Document requests containing an empty document (Issue #458)
 - Fixed job-hold-until support (Issue #459)

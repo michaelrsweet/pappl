@@ -130,7 +130,7 @@ _papplSNMPIsOIDPrefixed(
       return (0);
   }
 
-  return (i < _PAPPL_SNMP_MAX_OID);
+  return (i < _PAPPL_SNMP_MAX_OID && prefix[i] < 0);
 }
 
 
@@ -377,6 +377,12 @@ _papplSNMPWrite(
     errno = E2BIG;
     return (0);
   }
+  else if (i < 2)
+  {
+    // Valid OIDs have at least 2 numbers...
+    errno = EINVAL;
+    return (0);
+  }
 
   bytes = asn1_encode_snmp(buffer, sizeof(buffer), &packet);
 
@@ -610,6 +616,12 @@ asn1_encode_snmp(
 
   // Get the lengths of the community string, OID, and message...
   namelen = asn1_size_oid(packet->object_name);
+
+  if (namelen == 0)
+  {
+    packet->error = "Bad OID";
+    return (-1);
+  }
 
   switch (packet->object_type)
   {
@@ -1156,6 +1168,9 @@ asn1_size_oid(const int *oid)		// I - OID value
 {
   unsigned	length;			// Length of value
 
+
+  if (oid[0] < 0)
+    return (0);
 
   if (oid[1] < 0)
     return (asn1_size_packed(oid[0] * 40));

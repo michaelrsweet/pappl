@@ -1,7 +1,7 @@
 //
 // Job IPP processing for the Printer Application Framework
 //
-// Copyright © 2019-2025 by Michael R Sweet.
+// Copyright © 2019-2026 by Michael R Sweet.
 // Copyright © 2010-2019 by Apple Inc.
 //
 // Licensed under Apache License v2.0.  See the file "LICENSE" for more
@@ -131,13 +131,12 @@ _papplJobCopyDocumentData(
     const char     *format,		// I - Document format
     bool           last_document)	// I - Last document?
 {
-  char			filename[1024],	// Filename buffer
-			buffer[4096];	// Copy buffer
-  ssize_t		bytes,		// Bytes read
-			total = 0;	// Total bytes copied
-  bool			timed_out = false;
-					// Did the client stop sending data?
-  cups_array_t		*ra;		// Attributes to send in response
+  char		filename[1024],		// Filename buffer
+		buffer[4096];		// Copy buffer
+  ssize_t	bytes,			// Bytes read
+		total = 0;		// Total bytes copied
+  bool		timed_out = false;	// Did the client stop sending data?
+  cups_array_t	*ra;			// Attributes to send in response
 
 
   // If we have a PWG or Apple raster file and this is not an Infrastructure
@@ -162,7 +161,8 @@ _papplJobCopyDocumentData(
 
     _papplRWLockWrite(job);
 
-    job->state = IPP_JSTATE_PENDING;
+    job->state                   = IPP_JSTATE_PENDING;
+    job->printer->processing_job = job;
 
     _papplRWUnlock(job);
     _papplRWUnlock(job->printer);

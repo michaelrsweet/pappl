@@ -24,6 +24,13 @@
 
 
 //
+// Local globals...
+//
+
+static time_t	sigterm_time = 0;	// SIGTERM time?
+
+
+//
 // Local functions...
 //
 
@@ -1385,6 +1392,21 @@ papplSystemGetSessionKey(
 
 
 //
+// '_papplSystemGetShutdownTimeNoLock()' - Get the shutdown time, if any.
+//
+
+time_t					// O - Shutdown time
+_papplSystemGetShutdownTimeNoLock(
+    pappl_system_t *system)		// I - System
+{
+  if (sigterm_time && sigterm_time < system->shutdown_time)
+    return (sigterm_time);
+  else
+    return (system->shutdown_time);
+}
+
+
+//
 // 'papplSystemGetTLSOnly()' - Get the TLS-only state of the system.
 //
 // This function returns whether the system will only accept encrypted
@@ -1545,7 +1567,7 @@ bool					// O - `true` if the system is shutdown, `false` otherwise
 _papplSystemIsShutdownNoLock(
     pappl_system_t *system)		// I - System
 {
-  return (!system->is_running || system->shutdown_time != 0);
+  return (!system->is_running || system->shutdown_time != 0 || sigterm_time != 0);
 }
 
 
@@ -2901,6 +2923,21 @@ papplSystemSetWiFiCallbacks(
     _papplRWUnlock(system);
   }
 }
+
+
+#if !_WIN32
+//
+// '_papplSystemSigtermHandler()' - SIGTERM handler.
+//
+
+void
+_papplSystemSigtermHandler(int sig)	// I - Signal (ignored)
+{
+  (void)sig;
+
+  sigterm_time = time(NULL);
+}
+#endif // !_WIN32
 
 
 //

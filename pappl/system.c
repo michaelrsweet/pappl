@@ -17,7 +17,6 @@
 // Local globals...
 //
 
-static time_t	sigterm_time = 0;	// SIGTERM time?
 static bool	restart_logging = false;// Restart logging?
 
 
@@ -28,7 +27,6 @@ static bool	restart_logging = false;// Restart logging?
 static void	log_dns_sd_error(pappl_system_t *system, const char *message);
 static void	make_attributes(pappl_system_t *system);
 static void	sighup_handler(int sig);
-static void	sigterm_handler(int sig);
 
 
 //
@@ -553,8 +551,8 @@ papplSystemRun(pappl_system_t *system)	// I - System
   papplLog(system, PAPPL_LOGLEVEL_INFO, "Starting system.");
 
 #if !_WIN32
-  signal(SIGTERM, sigterm_handler);
-  signal(SIGINT, sigterm_handler);
+  signal(SIGTERM, _papplSystemSigtermHandler);
+  signal(SIGINT, _papplSystemSigtermHandler);
   signal(SIGHUP, sighup_handler);
 #endif // !_WIN32
 
@@ -702,7 +700,7 @@ papplSystemRun(pappl_system_t *system)	// I - System
 
     _papplRWLockRead(system);
 
-    if (system->shutdown_time || sigterm_time)
+    if (_papplSystemGetShutdownTimeNoLock(system))
       next = curtime.tv_sec + 1;
     else if (system->idle_shutdown > 0)
       next = idletime + system->idle_shutdown;
@@ -859,10 +857,10 @@ papplSystemRun(pappl_system_t *system)	// I - System
       }
     }
 
-    if (system->shutdown_time || sigterm_time)
+    if (_papplSystemGetShutdownTimeNoLock(system))
     {
       // Shutdown requested, see if we can do so safely...
-      if ((system->shutdown_time && (time(NULL) - system->shutdown_time) > 60) || (sigterm_time && (time(NULL) - sigterm_time) > 60))
+      if ((time(NULL) - _papplSystemGetShutdownTimeNoLock(system)) > _PAPPL_SIGNAL_TIME)
       {
 	// Force shutdown after 60 seconds
         _papplRWUnlock(system);
@@ -983,7 +981,7 @@ papplSystemShutdown(
     pappl_system_t *system)		// I - System
 {
   if (system && !system->shutdown_time)
-    system->shutdown_time = time(NULL);
+    system->shutdown_time = time(NULL) + 60 - _PAPPL_SIGNAL_TIME;
 }
 
 
@@ -1146,17 +1144,4 @@ sighup_handler(int sig)			// I - Signal (ignored)
   (void)sig;
 
   restart_logging = true;
-}
-
-
-//
-// 'sigterm_handler()' - SIGTERM handler.
-//
-
-static void
-sigterm_handler(int sig)		// I - Signal (ignored)
-{
-  (void)sig;
-
-  sigterm_time = time(NULL);
 }

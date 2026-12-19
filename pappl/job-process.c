@@ -910,7 +910,7 @@ _papplJobProcessRaster(
     if (!job->is_canceled && y < header.cupsHeight)
     {
       // Discard excess lines from client...
-      while (y < header.cupsHeight)
+      while (y < header.cupsHeight && !client->timed_out)
       {
         cupsRasterReadPixels(ras, pixels, header.cupsBytesPerLine);
         y ++;
@@ -974,6 +974,12 @@ _papplJobProcessRaster(
     }
   }
   while (cupsRasterReadHeader(ras, &header));
+
+  if (client->timed_out && !job->is_canceled && job->state != IPP_JSTATE_ABORTED)
+  {
+    papplLogJob(job, PAPPL_LOGLEVEL_ERROR, "Timed out reading raster stream from client.");
+    job->state = IPP_JSTATE_ABORTED;
+  }
 
   if (next_copy == 0)
   {

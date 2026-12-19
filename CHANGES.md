@@ -21,6 +21,7 @@ v1.4.14 - YYYY-MM-DD
 - Fixed job-hold-until support (Issue #459)
 - Fixed a job purge regression when documents take longer than 60 seconds to be
   submitted (Issue #465)
+- Fixed the URL for the "Cancel All Jobs" button (Issue #478)
 - Fixed Send-Document requests against closed jobs.
 - Fixed SNMP supply levels for out-of-range values.
 

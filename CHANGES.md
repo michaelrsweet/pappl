@@ -24,6 +24,7 @@ v1.4.14 - YYYY-MM-DD
 - Fixed a job purge regression when documents take longer than 60 seconds to be
   submitted (Issue #465)
 - Fixed `papplClientGetForm` validation code (Issue #467)
+- Fixed handling of overly large SNMP integer values (Issue #467)
 - Fixed spool file/directory permissions (Issue #468)
 - Fixed the saved printer state when a printer is stopped because it is unable
   to contact the device (Issue #469)

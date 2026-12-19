@@ -749,7 +749,7 @@ asn1_get_integer(
   int	value;				// Integer value
 
 
-  if (*buffer >= bufend)
+  if (*buffer >= bufend || length == 0)
     return (0);
 
   if (length > sizeof(int))
@@ -762,8 +762,33 @@ asn1_get_integer(
     return (0);
   }
 
-  for (value = (**buffer & 0x80) ? ~0 : 0; length > 0 && *buffer < bufend; length --, (*buffer) ++)
-    value = ((value & 0xffffff) << 8) | **buffer;
+  switch (length)
+  {
+    case 1 :
+        if (**buffer & 0x80)
+          value = **buffer - 0x100;
+	else
+	  value = **buffer;
+        break;
+
+    case 2 :
+        value = ((*buffer)[0] << 8) | (*buffer)[1];
+        if (value & 0x8000)
+          value -= 0x10000;
+        break;
+
+    case 3 :
+        value = ((*buffer)[0] << 16) | ((*buffer)[1] << 8) | (*buffer)[2];
+        if (value & 0x800000)
+          value -= 0x1000000;
+        break;
+
+    case 4 :
+        value = ((*buffer)[0] << 24) | ((*buffer)[1] << 16) | ((*buffer)[2] << 8) | (*buffer)[3];
+        break;
+  }
+
+  (*buffer) += length;
 
   return (value);
 }
@@ -885,7 +910,7 @@ asn1_get_packed(
     unsigned char **buffer,		// IO - Pointer in buffer
     unsigned char *bufend)		// I  - End of buffer
 {
-  int	value;				// Value
+  long	value;				// Value
 
 
   if (*buffer >= bufend)
@@ -905,7 +930,10 @@ asn1_get_packed(
     (*buffer) ++;
   }
 
-  return (value);
+  if (value > INT_MAX)
+    return (0);
+  else
+    return ((int)value);
 }
 
 

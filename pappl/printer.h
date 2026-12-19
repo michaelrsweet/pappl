@@ -178,6 +178,7 @@ enum pappl_preason_e			// IPP "printer-state-reasons" bit values
   PAPPL_PREASON_DOOR_OPEN = 0x8000,		// 'door-open'
   PAPPL_PREASON_IDENTIFY_PRINTER_REQUESTED = 0x10000,
 						// 'identify-printer-requested'
+  PAPPL_PREASON_CONNECTING_TO_DEVICE = 0x20000,	// 'connecting-to-device'
   PAPPL_PREASON_DEVICE_STATUS = 0xefff		// Supported @link papplDeviceGetStatus@ bits
 };
 

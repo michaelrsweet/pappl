@@ -1,7 +1,7 @@
 //
 // Printer support functions for the Printer Application Framework
 //
-// Copyright © 2020-2024 by Michael R Sweet.
+// Copyright © 2020-2026 by Michael R Sweet.
 //
 // Licensed under Apache License v2.0.  See the file "LICENSE" for more
 // information.
@@ -182,7 +182,8 @@ static const char * const pappl_preasons[] =
   "toner-empty",
   "toner-low",
   "door-open",
-  "identify-printer-requested"
+  "identify-printer-requested",
+  "connecting-to-device"
 };
 
 static const char * const pappl_raster_types[] =

@@ -1362,8 +1362,9 @@ start_job(pappl_job_t *job)		// I - Job
         papplLogPrinter(printer, PAPPL_LOGLEVEL_ERROR, "Unable to open device '%s', pausing queue until printer becomes available.", printer->device_uri);
         first_open = false;
 
-	printer->state      = IPP_PSTATE_STOPPED;
-	printer->state_time = time(NULL);
+	printer->state         = IPP_PSTATE_STOPPED;
+	printer->state_reasons |= PAPPL_PREASON_CONNECTING_TO_DEVICE;
+	printer->state_time    = time(NULL);
       }
       else
       {
@@ -1394,9 +1395,10 @@ start_job(pappl_job_t *job)		// I - Job
   if (printer->device)
   {
     // Move the printer to the 'processing' state...
-    printer->state      = IPP_PSTATE_PROCESSING;
-    printer->state_time = time(NULL);
-    ret                 = true;
+    printer->state         = IPP_PSTATE_PROCESSING;
+    printer->state_reasons &= (pappl_preason_t)~PAPPL_PREASON_CONNECTING_TO_DEVICE;
+    printer->state_time    = time(NULL);
+    ret                    = true;
   }
 
   _papplSystemAddEventNoLock(printer->system, printer, NULL, PAPPL_EVENT_PRINTER_STATE_CHANGED, NULL);

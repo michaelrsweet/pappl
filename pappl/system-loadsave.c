@@ -1,7 +1,7 @@
 //
 // System load/save functions for the Printer Application Framework
 //
-// Copyright © 2020-2025 by Michael R Sweet.
+// Copyright © 2020-2026 by Michael R Sweet.
 //
 // Licensed under Apache License v2.0.  See the file "LICENSE" for more
 // information.
@@ -547,7 +547,12 @@ papplSystemSaveState(
     num_options = cupsAddOption("driver", printer->driver_name, num_options, &options);
 
     if (system->options & PAPPL_SOPTIONS_MULTI_QUEUE)
-      num_options = cupsAddIntegerOption("state", (int)printer->state, num_options, &options);
+    {
+      if (printer->state != IPP_PSTATE_STOPPED || (printer->state_reasons & PAPPL_PREASON_CONNECTING_TO_DEVICE))
+	num_options = cupsAddIntegerOption("state", IPP_PSTATE_IDLE, num_options, &options);
+      else
+	num_options = cupsAddIntegerOption("state", IPP_PSTATE_STOPPED, num_options, &options);
+    }
 
     write_options(fp, "<Printer", num_options, options);
     cupsFreeOptions(num_options, options);

@@ -1200,7 +1200,7 @@ time_t					// O - Shutdown time
 _papplSystemGetShutdownTimeNoLock(
     pappl_system_t *system)		// I - System
 {
-  if (sigterm_time && sigterm_time < system->shutdown_time)
+  if (sigterm_time && (!system->shutdown_time || sigterm_time < system->shutdown_time))
     return (sigterm_time);
   else
     return (system->shutdown_time);

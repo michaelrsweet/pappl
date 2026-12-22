@@ -172,6 +172,7 @@ papplSystemCreate(
 
   // Initialize values...
   cupsRWInit(&system->rwlock);
+  cupsRWInit(&system->printers_rwlock);
   cupsMutexInit(&system->session_mutex);
   cupsMutexInit(&system->clients_mutex);
   cupsMutexInit(&system->config_mutex);

@@ -86,7 +86,11 @@ _papplSystemCheckAccess(
     char              *hostname,	// IO - Client host name
     size_t            hostsize)		// I - Size of host name buffer
 {
+#if _WIN32
+  if (system->access_lookups != PAPPL_HLOOKUP_OFF)
+#else
   if (system->access_lookups != PAPPL_HLOOKUP_OFF && addr->addr.sa_family != AF_LOCAL)
+#endif // _WIN32
   {
     httpAddrLookup(addr, hostname, (cups_len_t)hostsize);
 

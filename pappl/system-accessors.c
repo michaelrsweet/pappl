@@ -427,7 +427,7 @@ papplSystemAddTimerCallback(
   if ((newt = calloc(1, sizeof(_pappl_timer_t))) == NULL)
     return (false);
 
-  _papplRWLockWrite(system);
+  _papplRWLockWriteN(system, timers_rwlock);
 
   if (!system->timers)
     system->timers = cupsArrayNew((cups_array_cb_t)compare_timers, /*cbdata*/NULL, /*hash_cb*/NULL, /*hash_size*/0, /*copy_cb*/NULL, (cups_afree_cb_t)free_timer);
@@ -439,7 +439,7 @@ papplSystemAddTimerCallback(
 
   cupsArrayAdd(system->timers, newt);
 
-  _papplRWUnlock(system);
+  _papplRWUnlockN(system, timers_rwlock);
 
   return (true);
 }
@@ -998,9 +998,9 @@ papplSystemGetLogLevel(
 
   if (system)
   {
-    cupsMutexLock(&system->log_mutex);
+    _papplMutexLock(system, log_mutex);
     ret = system->log_level;
-    cupsMutexUnlock(&system->log_mutex);
+    _papplMutexUnlock(system, log_mutex);
   }
 
   return (ret);
@@ -1096,9 +1096,9 @@ papplSystemGetMaxLogSize(
 
   if (system)
   {
-    cupsMutexLock(&system->log_mutex);
+    _papplMutexLock(system, log_mutex);
     ret = system->log_max_size;
-    cupsMutexUnlock(&system->log_mutex);
+    _papplMutexUnlock(system, log_mutex);
   }
 
   return (ret);
@@ -1370,7 +1370,7 @@ papplSystemGetSessionKey(
 
   if (system && buffer && bufsize > 0)
   {
-    cupsMutexLock(&system->session_mutex);
+    _papplMutexLock(system, session_mutex);
     if ((curtime - system->session_time) > 86400)
     {
       // Lock for updating the session key with random data...
@@ -1380,7 +1380,7 @@ papplSystemGetSessionKey(
 
     cupsCopyString(buffer, system->session_key, bufsize);
 
-    cupsMutexUnlock(&system->session_mutex);
+    _papplMutexUnlock(system, session_mutex);
   }
   else if (buffer)
   {
@@ -1730,6 +1730,9 @@ _papplSystemNeedClean(
 // This function removes all matching timer callbacks from the specified system.
 // Both the callback function and data must match to remove a timer.
 //
+// Note: Do not call this function from within a timer callback function - doing
+// so will cause a deadlock in your printer application.
+//
 
 void
 papplSystemRemoveTimerCallback(
@@ -1745,7 +1748,7 @@ papplSystemRemoveTimerCallback(
     return;
 
   // Loop through the timers and remove any matches...
-  _papplRWLockWrite(system);
+  _papplRWLockWriteN(system, timers_rwlock);
 
   for (t = (_pappl_timer_t *)cupsArrayGetFirst(system->timers); t; t = (_pappl_timer_t *)cupsArrayGetNext(system->timers))
   {
@@ -1756,7 +1759,7 @@ papplSystemRemoveTimerCallback(
     }
   }
 
-  _papplRWUnlock(system);
+  _papplRWUnlockN(system, timers_rwlock);
 }
 
 
@@ -2250,13 +2253,13 @@ papplSystemSetLogLevel(
 {
   if (system)
   {
-    cupsMutexLock(&system->log_mutex);
+    _papplMutexLock(system, log_mutex);
 
     system->log_level = loglevel;
 
     _papplSystemConfigChanged(system);
 
-    cupsMutexUnlock(&system->log_mutex);
+    _papplMutexUnlock(system, log_mutex);
   }
 }
 
@@ -2423,13 +2426,13 @@ papplSystemSetMaxLogSize(
 {
   if (system)
   {
-    cupsMutexLock(&system->log_mutex);
+    _papplMutexLock(system, log_mutex);
 
     system->log_max_size = maxsize;
 
     _papplSystemConfigChanged(system);
 
-    cupsMutexUnlock(&system->log_mutex);
+    _papplMutexUnlock(system, log_mutex);
   }
 }
 

@@ -218,6 +218,12 @@ _papplPrinterDelete(
   cupsArrayDelete(printer->all_jobs);
 
   // Free memory...
+  _papplRWDestroy(printer);
+  _papplRWDestroyN(printer, output_rwlock);
+  _papplMutexDestroy(printer, proxy_jobs_mutex);
+  _papplMutexDestroy(printer, proxy_auth_mutex);
+  _papplMutexDestroy(printer, proxy_config_mutex);
+
   free(printer->name);
   free(printer->dns_sd_name);
   free(printer->location);
@@ -232,7 +238,6 @@ _papplPrinterDelete(
   free(printer->usb_storage);
 
   cupsArrayDelete(printer->output_devices);
-  cupsRWDestroy(&printer->output_rwlock);
 
   ippDelete(printer->driver_attrs);
   ippDelete(printer->attrs);
@@ -240,13 +245,11 @@ _papplPrinterDelete(
   cupsArrayDelete(printer->links);
 
   cupsArrayDelete(printer->proxy_jobs);
-  cupsMutexDestroy(&printer->proxy_jobs_mutex);
 
   free(printer->proxy_provider_uri);
   free(printer->proxy_device_uuid);
   free(printer->proxy_infra_uri);
   free(printer->proxy_infra_uuid);
-  cupsMutexDestroy(&printer->proxy_config_mutex);
 
   free(printer->proxy_client_id);
   free(printer->proxy_common_name);
@@ -258,9 +261,6 @@ _papplPrinterDelete(
   cupsJSONDelete(printer->proxy_device_grant);
   free(printer->proxy_token);
   free(printer->proxy_token_url);
-  cupsMutexDestroy(&printer->proxy_auth_mutex);
-
-  cupsRWDestroy(&printer->rwlock);
 
   free(printer);
 }
@@ -284,12 +284,18 @@ papplPrinterDelete(
   // Deliver delete event...
   papplSystemAddEvent(system, printer, NULL, PAPPL_EVENT_PRINTER_DELETED | PAPPL_EVENT_SYSTEM_CONFIG_CHANGED, NULL);
 
-  // Remove the printer from the system object...
+  // Clear the default printer ID if it is this printer...
   _papplRWLockWrite(system);
-  cupsRWLockWrite(&system->printers_rwlock);
-  cupsArrayRemove(system->printers, printer);
-  cupsRWUnlock(&system->printers_rwlock);
+
+  if (system->default_printer_id == printer->printer_id)
+    system->default_printer_id = 0;
+
   _papplRWUnlock(system);
+
+  // Remove the printer from the system object...
+  _papplRWLockWriteN(system, printers_rwlock);
+  cupsArrayRemove(system->printers, printer);
+  _papplRWUnlockN(system, printers_rwlock);
 
   _papplPrinterDelete(printer);
 
@@ -785,12 +791,6 @@ create_printer(
 #endif // HAVE_STATFS
 
   // Initialize printer structure and attributes...
-  cupsRWInit(&printer->rwlock);
-  cupsRWInit(&printer->output_rwlock);
-  cupsMutexInit(&printer->proxy_auth_mutex);
-  cupsMutexInit(&printer->proxy_config_mutex);
-  cupsMutexInit(&printer->proxy_jobs_mutex);
-
   printer->system             = system;
   printer->name               = strdup(printer_name);
   printer->dns_sd_name        = strdup(printer_name);
@@ -815,6 +815,12 @@ create_printer(
   printer->max_completed_jobs = 100;
   printer->usb_vendor_id      = 0x1209;	// See <https://pid.codes>
   printer->usb_product_id     = 0x8011;
+
+  _papplRWInit(printer);
+  _papplRWInitN(printer, output_rwlock);
+  _papplMutexInit(printer, proxy_auth_mutex);
+  _papplMutexInit(printer, proxy_config_mutex);
+  _papplMutexInit(printer, proxy_jobs_mutex);
 
   if (!device_uri && (printer->output_devices = cupsArrayNew((cups_array_cb_t)compare_odevices, /*cbdata*/NULL, /*hashcb*/NULL, /*hashsize*/0, (cups_acopy_cb_t)copy_odevice, (cups_afree_cb_t)free_odevice)) != NULL)
   {

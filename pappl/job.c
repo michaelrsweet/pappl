@@ -175,9 +175,6 @@ _papplJobCreate(
     return (NULL);
   }
 
-  cupsRWInit(&job->rwlock);
-  cupsMutexInit(&job->proxy_mutex);
-
   job->attrs   = ippNew();
   job->fd      = -1;
   job->name    = job_name;
@@ -186,6 +183,9 @@ _papplJobCreate(
   job->system  = printer->system;
   job->created = time(NULL);
   job->copies  = 1;
+
+  _papplRWInit(job);
+  _papplMutexInit(job, proxy_mutex);
 
   if (attrs)
   {
@@ -353,7 +353,8 @@ _papplJobDelete(pappl_job_t *job)	// I - Job
   }
 
   // Free the rest of the job...
-  cupsRWDestroy(&job->rwlock);
+  _papplRWDestroy(job);
+  _papplMutexDestroy(job, proxy_mutex);
 
   ippDelete(job->attrs);
 
@@ -1301,7 +1302,7 @@ papplSystemCleanJobs(
 			next_time;	// Next time reported for printer
 
 
-  _papplRWLockRead(system);
+  _papplRWLockReadN(system, printers_rwlock);
 
   // Loop through the printers.
   //
@@ -1320,7 +1321,9 @@ papplSystemCleanJobs(
       clean_time = next_time;
   }
 
-  system->clean_time = clean_time;
+  _papplRWUnlockN(system, printers_rwlock);
 
+  _papplRWLockWrite(system);
+  system->clean_time = clean_time;
   _papplRWUnlock(system);
 }

@@ -28,19 +28,27 @@ _papplSystemAddPrinter(
     int             printer_id)		// I - Printer ID or `0` for new
 {
   // Add the printer to the system...
-  _papplRWLockWrite(system);
-
   if (printer_id)
+  {
     printer->printer_id = printer_id;
+  }
   else
+  {
+    _papplRWLockWrite(system);
     printer->printer_id = system->next_printer_id ++;
+    _papplRWUnlock(system);
+  }
 
-  cupsRWLockWrite(&system->printers_rwlock);
+  _papplRWLockWriteN(system, printers_rwlock);
+
   if (!system->printers)
     system->printers = cupsArrayNew((cups_array_cb_t)compare_printers, /*cb_data*/NULL, /*hash_cb*/NULL, /*hash_size*/0, /*copy_cb*/NULL, /*free_cb*/NULL);
 
   cupsArrayAdd(system->printers, printer);
-  cupsRWUnlock(&system->printers_rwlock);
+
+  _papplRWUnlockN(system, printers_rwlock);
+
+  _papplRWLockWrite(system);
 
   if (!system->default_printer_id)
     system->default_printer_id = printer->printer_id;

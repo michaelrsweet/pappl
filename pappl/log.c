@@ -97,9 +97,9 @@ papplLog(pappl_system_t   *system,	// I - System
   else
 #endif // !_WIN32
   {
-    cupsMutexLock(&system->log_mutex);
+    _papplMutexLock(system, log_mutex);
     write_log_no_lock(system, level, message, ap);
-    cupsMutexUnlock(&system->log_mutex);
+    _papplMutexUnlock(system, log_mutex);
   }
 
   va_end(ap);
@@ -209,9 +209,9 @@ papplLogClient(
   else
 #endif // !_WIN32
   {
-    cupsMutexLock(&system->log_mutex);
+    _papplMutexLock(system, log_mutex);
     write_log_no_lock(system, level, cmessage, ap);
-    cupsMutexUnlock(&system->log_mutex);
+    _papplMutexUnlock(system, log_mutex);
   }
 
   va_end(ap);
@@ -291,9 +291,9 @@ papplLogJob(
   else
 #endif // !_WIN32
   {
-    cupsMutexLock(&system->log_mutex);
+    _papplMutexLock(system, log_mutex);
     write_log_no_lock(system, level, jmessage, ap);
-    cupsMutexUnlock(&system->log_mutex);
+    _papplMutexUnlock(system, log_mutex);
   }
 
   va_end(ap);
@@ -415,6 +415,7 @@ _papplLogOpenNoLock(
     gmtime_r(&curtime.tv_sec, &curdate);
 #endif // _WIN32
 
+    // TODO: Should we hold a reader lock on system->printers_rwlock?
     snprintf(message, sizeof(message), "I [%04d-%02d-%02dT%02d:%02d:%02d.%03dZ] Starting log, system up %ld second(s), %u printer(s), listening for connections on '%s:%d' from up to %u clients.\n", curdate.tm_year + 1900, curdate.tm_mon + 1, curdate.tm_mday, curdate.tm_hour, curdate.tm_min, curdate.tm_sec, (int)(curtime.tv_usec / 1000), (long)(time(NULL) - system->start_time), (unsigned)cupsArrayGetCount(system->printers), system->hostname, system->port, (unsigned)system->max_clients);
     write(system->log_fd, message, strlen(message));
   }
@@ -472,9 +473,9 @@ papplLogPrinter(
   else
 #endif // !_WIN32
   {
-    cupsMutexLock(&system->log_mutex);
+    _papplMutexLock(system, log_mutex);
     write_log_no_lock(system, level, pmessage, ap);
-    cupsMutexUnlock(&system->log_mutex);
+    _papplMutexUnlock(system, log_mutex);
   }
 
   va_end(ap);

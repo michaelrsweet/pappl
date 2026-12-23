@@ -263,7 +263,7 @@ main(int  argc,				// I - Number of command-line arguments
 					// Output directory name
   pappl_soptions_t	soptions = PAPPL_SOPTIONS_MULTI_QUEUE | PAPPL_SOPTIONS_WEB_INTERFACE | PAPPL_SOPTIONS_WEB_LOG | PAPPL_SOPTIONS_WEB_NETWORK | PAPPL_SOPTIONS_WEB_SECURITY | PAPPL_SOPTIONS_WEB_TLS | PAPPL_SOPTIONS_MULTI_DOCUMENT_JOBS | PAPPL_SOPTIONS_INFRA_PROXY | PAPPL_SOPTIONS_INFRA_SERVER;
 					// System options
-  pappl_system_t	*system;	// System
+  pappl_system_t	*system = NULL;	// System
   pappl_printer_t	*printer;	// Printer
   _pappl_testdata_t	testdata;	// Test data
   cups_thread_t		testid = 0;	// Test thread ID
@@ -961,6 +961,8 @@ main(int  argc,				// I - Number of command-line arguments
   done:
 
   // Free memory before exiting to make ASAN happy on Linux...
+  papplSystemDelete(system);
+
   cupsArrayDelete(testdata.names);
   cupsArrayDelete(models);
 

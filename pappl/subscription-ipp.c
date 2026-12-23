@@ -438,9 +438,9 @@ _papplSubscriptionIPPGetNotifications(
       // Wait up to 30 seconds for more events...
       papplLogClient(client, PAPPL_LOGLEVEL_DEBUG, "Waiting for events.");
 
-      cupsMutexLock(&client->system->subscription_mutex);
+      _papplMutexLock(client->system, subscription_mutex);
       cupsCondWait(&client->system->subscription_cond, &client->system->subscription_mutex, 30.0);
-      cupsMutexUnlock(&client->system->subscription_mutex);
+      _papplMutexUnlock(client->system, subscription_mutex);
 
       papplLogClient(client, PAPPL_LOGLEVEL_DEBUG, "Done waiting for events.");
 

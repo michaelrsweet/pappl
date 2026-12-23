@@ -1,4 +1,4 @@
-.TH pappl-system 3 "pappl system functions" "2026-11-11" "pappl system functions"
+.TH pappl-system 3 "pappl system functions" "2026-12-22" "pappl system functions"
 .SH NAME
 pappl-system \- pappl system functions
 .SH LIBRARY
@@ -1189,6 +1189,9 @@ void papplSystemRemoveTimerCallback (
 .PP
 This function removes all matching timer callbacks from the specified system.
 Both the callback function and data must match to remove a timer.
+.PP
+Note: Do not call this function from within a timer callback function - doing
+so will cause a deadlock in your printer application.
 .SS papplSystemRun
 Run the printer application.
 .PP

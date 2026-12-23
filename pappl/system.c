@@ -80,7 +80,7 @@ void
 _papplSystemConfigChanged(
     pappl_system_t *system)		// I - System
 {
-  cupsMutexLock(&system->config_mutex);
+  _papplMutexLock(system, config_mutex);
 
   if (system->is_running)
   {
@@ -88,7 +88,7 @@ _papplSystemConfigChanged(
     system->config_changes ++;
   }
 
-  cupsMutexUnlock(&system->config_mutex);
+  _papplMutexUnlock(system, config_mutex);
 }
 
 
@@ -171,15 +171,6 @@ papplSystemCreate(
     return (NULL);
 
   // Initialize values...
-  cupsRWInit(&system->rwlock);
-  cupsMutexInit(&system->session_mutex);
-  cupsMutexInit(&system->clients_mutex);
-  cupsMutexInit(&system->config_mutex);
-  cupsMutexInit(&system->log_mutex);
-  cupsMutexInit(&system->subscription_mutex);
-  cupsCondInit(&system->subscription_cond);
-  cupsMutexInit(&system->ext_mutex);
-
 #if _WIN32
   options &= (pappl_soptions_t)~PAPPL_SOPTIONS_RAW_SOCKET;
 #endif // _WIN32
@@ -202,6 +193,17 @@ papplSystemCreate(
   system->auth_service      = auth_service ? strdup(auth_service) : NULL;
   system->max_subscriptions = 100;
   system->ext_next_number   = 1;
+
+  _papplRWInit(system);
+  _papplMutexInit(system, config_mutex);
+  _papplMutexInit(system, log_mutex);
+  _papplMutexInit(system, session_mutex);
+  _papplMutexInit(system, clients_mutex);
+  _papplRWInitN(system, printers_rwlock);
+  _papplMutexInit(system, subscription_mutex);
+  cupsCondInit(&system->subscription_cond);
+  _papplRWInitN(system, timers_rwlock);
+  _papplMutexInit(system, ext_mutex);
 
   papplSystemSetMaxClients(system, 0);
   papplSystemSetMaxImageSize(system, 0, 0, 0);
@@ -246,9 +248,9 @@ papplSystemCreate(
 
   system->log_is_syslog = !strcmp(system->log_file, "syslog");
 
-  cupsMutexLock(&system->log_mutex);
+  _papplMutexLock(system, log_mutex);
   _papplLogOpenNoLock(system);
-  cupsMutexUnlock(&system->log_mutex);
+  _papplMutexUnlock(system, log_mutex);
 
   // Initialize authentication...
   if (system->auth_service && !strcmp(system->auth_service, "none"))
@@ -342,6 +344,7 @@ papplSystemDelete(
     pappl_system_t *system)		// I - System object
 {
   size_t	i;			// Looping var
+  pappl_printer_t *p;			// Current printer
 
 
   if (!system || system->is_running)
@@ -350,21 +353,10 @@ papplSystemDelete(
   _papplSystemUnregisterDNSSDNoLock(system);
   _papplSystemStopAllExtCommands(system);
 
-  cupsArrayDelete(system->printers);
+  for (p = (pappl_printer_t *)cupsArrayGetFirst(system->printers); p; p = (pappl_printer_t *)cupsArrayGetNext(system->printers))
+    _papplPrinterDelete(p);
 
-  free(system->uuid);
-  free(system->name);
-  free(system->dns_sd_name);
-  free(system->hostname);
-  free(system->domain_path);
-  free(system->server_header);
-  free(system->directory);
-  free(system->log_file);
-  free(system->subtypes);
-  free(system->auth_scheme);
-  free(system->auth_service);
-  free(system->admin_group);
-  free(system->default_print_group);
+  cupsArrayDelete(system->printers);
 
   if (system->log_fd >= 0 && system->log_fd != 2)
     close(system->log_fd);
@@ -382,13 +374,12 @@ papplSystemDelete(
   _papplSystemCleanSubscriptions(system, true);
   cupsArrayDelete(system->subscriptions);
   cupsCondDestroy(&system->subscription_cond);
-  cupsMutexDestroy(&system->subscription_mutex);
+  _papplMutexDestroy(system, subscription_mutex);
 
   cupsArrayDelete(system->timers);
 
   cupsArrayDelete(system->infra_providers);
 
-  cupsMutexDestroy(&system->ext_mutex);
   cupsArrayDelete(system->ext_commands);
   cupsArrayDelete(system->ext_readexec);
   cupsArrayDelete(system->ext_readonly);
@@ -396,11 +387,28 @@ papplSystemDelete(
   free(system->ext_user);
   free(system->ext_group);
 
-  cupsRWDestroy(&system->rwlock);
-  cupsRWDestroy(&system->printers_rwlock);
-  cupsMutexDestroy(&system->session_mutex);
-  cupsMutexDestroy(&system->config_mutex);
-  cupsMutexDestroy(&system->log_mutex);
+  _papplRWDestroy(system);
+  _papplRWDestroyN(system, printers_rwlock);
+  _papplMutexDestroy(system, ext_mutex);
+  _papplMutexDestroy(system, session_mutex);
+  _papplMutexDestroy(system, config_mutex);
+  _papplMutexDestroy(system, clients_mutex);
+  _papplMutexDestroy(system, log_mutex);
+  _papplRWDestroyN(system, timers_rwlock);
+
+  free(system->uuid);
+  free(system->name);
+  free(system->dns_sd_name);
+  free(system->hostname);
+  free(system->domain_path);
+  free(system->server_header);
+  free(system->directory);
+  free(system->log_file);
+  free(system->subtypes);
+  free(system->auth_scheme);
+  free(system->auth_service);
+  free(system->admin_group);
+  free(system->default_print_group);
 
   free(system);
 }
@@ -597,7 +605,7 @@ papplSystemRun(pappl_system_t *system)	// I - System
     _papplSystemRegisterDNSSDNoLock(system);
 
   // Start up printers...
-  cupsRWLockRead(&system->printers_rwlock);
+  _papplRWLockReadN(system, printers_rwlock);
   for (i = 0, count = cupsArrayGetCount(system->printers); i < count; i ++)
   {
     printer = (pappl_printer_t *)cupsArrayGetElement(system->printers, i);
@@ -627,7 +635,11 @@ papplSystemRun(pappl_system_t *system)	// I - System
 	while (!printer->raw_active)
 	{
 	  _papplRWUnlock(printer);
+	  _papplRWUnlockN(system, printers_rwlock);
+
 	  usleep(1000);			// Wait for raw thread to start
+
+	  _papplRWLockReadN(system, printers_rwlock);
 	  _papplRWLockRead(printer);
 	}
 	_papplRWUnlock(printer);
@@ -651,7 +663,7 @@ papplSystemRun(pappl_system_t *system)	// I - System
       }
     }
   }
-  cupsRWUnlock(&system->printers_rwlock);
+  _papplRWUnlockN(system, printers_rwlock);
 
   // Start the USB gadget as needed...
   if ((system->options & PAPPL_SOPTIONS_USB_PRINTER) && (printer = papplSystemFindPrinter(system, NULL, system->default_printer_id, NULL)) != NULL)
@@ -691,9 +703,9 @@ papplSystemRun(pappl_system_t *system)	// I - System
     if (restart_logging)
     {
       restart_logging = false;
-      cupsMutexLock(&system->log_mutex);
+      _papplMutexLock(system, log_mutex);
       _papplLogOpenNoLock(system);
-      cupsMutexUnlock(&system->log_mutex);
+      _papplMutexUnlock(system, log_mutex);
     }
 
     gettimeofday(&curtime, NULL);
@@ -796,7 +808,7 @@ papplSystemRun(pappl_system_t *system)	// I - System
       if (system->dns_sd_collision || force_dns_sd)
         _papplSystemRegisterDNSSDNoLock(system);
 
-      cupsRWLockRead(&system->printers_rwlock);
+      _papplRWLockReadN(system, printers_rwlock);
       for (i = 0, count = cupsArrayGetCount(system->printers); i < count; i ++)
       {
 	printer = (pappl_printer_t *)cupsArrayGetElement(system->printers, i);
@@ -804,7 +816,7 @@ papplSystemRun(pappl_system_t *system)	// I - System
         if (printer->dns_sd_collision || force_dns_sd)
           _papplPrinterRegisterDNSSDNoLock(printer);
       }
-      cupsRWUnlock(&system->printers_rwlock);
+      _papplRWUnlockN(system, printers_rwlock);
 
       system->dns_sd_any_collision = false;
       system->dns_sd_host_changes  = dns_sd_host_changes;
@@ -812,9 +824,9 @@ papplSystemRun(pappl_system_t *system)	// I - System
 
     _papplRWUnlock(system);
 
-    cupsMutexLock(&system->config_mutex);
+    _papplMutexLock(system, config_mutex);
     save_changes = system->config_changes > system->save_changes;
-    cupsMutexUnlock(&system->config_mutex);
+    _papplMutexUnlock(system, config_mutex);
 
     if (save_changes)
     {
@@ -831,7 +843,7 @@ papplSystemRun(pappl_system_t *system)	// I - System
     if (system->idle_shutdown && (time(NULL) - idletime) >= system->idle_shutdown)
     {
       // Possible idle shutdown...
-      cupsRWLockRead(&system->printers_rwlock);
+      _papplRWLockReadN(system, printers_rwlock);
       for (i = 0, count = cupsArrayGetCount(system->printers), jcount = 0; i < count && jcount == 0; i ++)
       {
 	printer = (pappl_printer_t *)cupsArrayGetElement(system->printers, i);
@@ -840,7 +852,7 @@ papplSystemRun(pappl_system_t *system)	// I - System
         jcount += cupsArrayGetCount(printer->active_jobs);
         _papplRWUnlock(printer);
       }
-      cupsRWUnlock(&system->printers_rwlock);
+      _papplRWUnlockN(system, printers_rwlock);
 
       if (jcount == 0)
       {
@@ -868,7 +880,7 @@ papplSystemRun(pappl_system_t *system)	// I - System
       }
 
       // Otherwise shutdown immediately if there are no more active jobs...
-      cupsRWLockRead(&system->printers_rwlock);
+      _papplRWLockReadN(system, printers_rwlock);
       for (i = 0, count = cupsArrayGetCount(system->printers); i < count; i ++)
       {
 	printer = (pappl_printer_t *)cupsArrayGetElement(system->printers, i);
@@ -876,7 +888,7 @@ papplSystemRun(pappl_system_t *system)	// I - System
 	if (printer->processing_job)
 	  break;
       }
-      cupsRWUnlock(&system->printers_rwlock);
+      _papplRWUnlockN(system, printers_rwlock);
       _papplRWUnlock(system);
 
       if (i >= count)
@@ -888,9 +900,9 @@ papplSystemRun(pappl_system_t *system)	// I - System
     }
 
     // Run any timers...
+    _papplRWLockWriteN(system, timers_rwlock);
     gettimeofday(&curtime, NULL);
 
-    _papplRWLockRead(system);
     for (timer = (_pappl_timer_t *)cupsArrayGetFirst(system->timers); timer; timer = (_pappl_timer_t *)cupsArrayGetNext(system->timers))
     {
       if (timer->next > curtime.tv_sec)
@@ -901,7 +913,7 @@ papplSystemRun(pappl_system_t *system)	// I - System
       else
         cupsArrayRemove(system->timers, timer);
     }
-    _papplRWUnlock(system);
+    _papplRWUnlockN(system, timers_rwlock);
 
     // Clean out old jobs and subscriptions...
     if (system->clean_time && curtime.tv_sec >= system->clean_time)
@@ -924,7 +936,7 @@ papplSystemRun(pappl_system_t *system)	// I - System
   if (system->dns_sd_name)
     _papplSystemUnregisterDNSSDNoLock(system);
 
-  cupsRWLockRead(&system->printers_rwlock);
+  _papplRWLockReadN(system, printers_rwlock);
   for (i = 0, count = cupsArrayGetCount(system->printers); i < count; i ++)
   {
     printer = (pappl_printer_t *)cupsArrayGetElement(system->printers, i);
@@ -933,15 +945,15 @@ papplSystemRun(pappl_system_t *system)	// I - System
     if (printer->dns_sd_name)
       _papplPrinterUnregisterDNSSDNoLock(printer);
   }
-  cupsRWUnlock(&system->printers_rwlock);
+  _papplRWUnlockN(system, printers_rwlock);
 
   system->is_running = false;
 
   _papplRWUnlock(system);
 
-  cupsMutexLock(&system->config_mutex);
+  _papplMutexLock(system, config_mutex);
   save_changes = system->config_changes > system->save_changes;
-  cupsMutexUnlock(&system->config_mutex);
+  _papplMutexUnlock(system, config_mutex);
 
   if (save_changes)
   {

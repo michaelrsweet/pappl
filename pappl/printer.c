@@ -772,12 +772,12 @@ papplPrinterDelete(
   if (system->default_printer_id == printer->printer_id)
     system->default_printer_id = 0;
 
-  // Remove the printer from the system object...
-  pthread_rwlock_wrlock(&system->printers_rwlock);
-  cupsArrayRemove(system->printers, printer);
-  pthread_rwlock_unlock(&system->printers_rwlock);
-
   _papplRWUnlock(system);
+
+  // Remove the printer from the system object...
+  _papplRWLockWriteN(system, printers_rwlock);
+  cupsArrayRemove(system->printers, printer);
+  _papplRWUnlockN(system, printers_rwlock);
 
   _papplPrinterDelete(printer);
 

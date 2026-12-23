@@ -5219,7 +5219,9 @@ bool my_timer_cb(pappl_system_t *system, void *cb_data)
   return (true); // repeat the timer
 }
 </pre>
-</p>
+
+Note: Do not call this function from within a timer callback function - doing
+so will cause a deadlock in your printer application.</p>
 <h3 class="function"><a id="papplSystemCleanJobs">papplSystemCleanJobs</a></h3>
 <p class="description">Clean out old (completed) jobs.</p>
 <p class="code">
@@ -6002,7 +6004,10 @@ Note: This function must be called prior to <a href="#papplSystemRun"><code>papp
 </tbody></table>
 <h4 class="discussion">Discussion</h4>
 <p class="discussion">This function removes all matching timer callbacks from the specified system.
-Both the callback function and data must match to remove a timer.</p>
+Both the callback function and data must match to remove a timer.<br>
+<br>
+Note: Do not call this function from within a timer callback function - doing
+so will cause a deadlock in your printer application.</p>
 <h3 class="function"><a id="papplSystemRun">papplSystemRun</a></h3>
 <p class="description">Run the printer application.</p>
 <p class="code">
@@ -7776,6 +7781,7 @@ typedef struct <a href="#pappl_wifi_s">pappl_wifi_s</a> pappl_wifi_t;
 <p class="description">IPP &quot;printer-state-reasons&quot; bit values</p>
 <h4 class="constants">Constants</h4>
 <table class="list"><tbody>
+<tr><th>PAPPL_PREASON_CONNECTING_TO_DEVICE </th><td class="description">'connecting-to-device'</td></tr>
 <tr><th>PAPPL_PREASON_COVER_OPEN </th><td class="description">'cover-open'</td></tr>
 <tr><th>PAPPL_PREASON_DEVICE_STATUS </th><td class="description">Supported <a href="#papplDeviceGetStatus"><code>papplDeviceGetStatus</code></a> bits</td></tr>
 <tr><th>PAPPL_PREASON_DOOR_OPEN </th><td class="description">'door-open'</td></tr>

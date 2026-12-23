@@ -199,6 +199,7 @@ papplSystemCreate(
   _papplRWInitN(system, printers_rwlock);
   _papplMutexInit(system, subscription_mutex);
   pthread_cond_init(&system->subscription_cond, NULL);
+  _papplRWInitN(system, timers_rwlock);
 
   papplSystemSetMaxClients(system, 0);
   papplSystemSetMaxImageSize(system, 0, 0, 0);
@@ -301,20 +302,6 @@ papplSystemDelete(
 
   cupsArrayDelete(system->printers);
 
-  free(system->uuid);
-  free(system->name);
-  free(system->dns_sd_name);
-  free(system->hostname);
-  free(system->domain_path);
-  free(system->server_header);
-  free(system->directory);
-  free(system->log_file);
-  free(system->subtypes);
-  free(system->auth_scheme);
-  free(system->auth_service);
-  free(system->admin_group);
-  free(system->default_print_group);
-
   if (system->log_fd >= 0 && system->log_fd != 2)
     close(system->log_fd);
 
@@ -332,8 +319,6 @@ papplSystemDelete(
 
   _papplSystemCleanSubscriptions(system, true);
   cupsArrayDelete(system->subscriptions);
-  pthread_cond_destroy(&system->subscription_cond);
-  _papplMutexDestroy(system, subscription_mutex);
 
   for (t = (_pappl_timer_t *)cupsArrayGetFirst(system->timers); t; t = (_pappl_timer_t *)cupsArrayGetNext(system->timers))
   {
@@ -347,6 +332,23 @@ papplSystemDelete(
   _papplMutexDestroy(system, session_mutex);
   _papplMutexDestroy(system, config_mutex);
   _papplMutexDestroy(system, log_mutex);
+  pthread_cond_destroy(&system->subscription_cond);
+  _papplMutexDestroy(system, subscription_mutex);
+  _papplRWDestroyN(system, timers_rwlock);
+
+  free(system->uuid);
+  free(system->name);
+  free(system->dns_sd_name);
+  free(system->hostname);
+  free(system->domain_path);
+  free(system->server_header);
+  free(system->directory);
+  free(system->log_file);
+  free(system->subtypes);
+  free(system->auth_scheme);
+  free(system->auth_service);
+  free(system->admin_group);
+  free(system->default_print_group);
 
   free(system);
 }
@@ -758,14 +760,14 @@ papplSystemRun(pappl_system_t *system)	// I - System
     }
 
     _papplRWLockRead(system);
-    if (_papplSystemGetShutdownTimeNoLock(system))
+    time_t shutdown_time = _papplSystemGetShutdownTimeNoLock(system);
+    _papplRWUnlock(system);
+
+    if (shutdown_time)
     {
       // Shutdown requested, see if we can do so safely...
-      if ((time(NULL) - _papplSystemGetShutdownTimeNoLock(system)) > _PAPPL_SIGNAL_TIME)
-      {
-        _papplRWUnlock(system);
+      if ((time(NULL) - shutdown_time) > _PAPPL_SIGNAL_TIME)
         break;				// Shutdown-System request
-      }
 
       // Otherwise shutdown immediately if there are no more active jobs...
       _papplRWLockReadN(system, printers_rwlock);
@@ -779,13 +781,11 @@ papplSystemRun(pappl_system_t *system)	// I - System
       _papplRWUnlockN(system, printers_rwlock);
 
       if (i >= count)
-      {
-        _papplRWUnlock(system);
         break;
-      }
     }
 
     // Run any timers...
+    _papplRWLockWriteN(system, timers_rwlock);
     gettimeofday(&curtime, NULL);
 
     for (timer = (_pappl_timer_t *)cupsArrayGetFirst(system->timers); timer; timer = (_pappl_timer_t *)cupsArrayGetNext(system->timers))
@@ -801,7 +801,7 @@ papplSystemRun(pappl_system_t *system)	// I - System
 	cupsArrayAdd(system->timers, timer);
       }
     }
-    _papplRWUnlock(system);
+    _papplRWUnlockN(system, timers_rwlock);
 
     // Clean out old jobs and subscriptions...
     if (system->clean_time && curtime.tv_sec >= system->clean_time)

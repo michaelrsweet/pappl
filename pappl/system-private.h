@@ -153,6 +153,7 @@ struct _pappl_system_s			// System data
   int			next_subscription_id;	// Next "notify-subscription-id" value
   pthread_cond_t	subscription_cond;	// Subscription condition variable
   pthread_mutex_t	subscription_mutex;	// Subscription mutex
+  pthread_rwlock_t	timers_rwlock;		// Timers array reader/writer lock
   cups_array_t		*timers;		// Timers array
   size_t		max_image_size;		// Maximum image file size (uncompressed)
   int			max_image_width,	// Maximum image file width

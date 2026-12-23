@@ -727,13 +727,16 @@ papplClientHTMLHeader(
 {
   pappl_system_t	*system = client->system;
 					// System
-  pappl_printer_t	*printer;	// Printer
+  pappl_printer_t	*printer = NULL;// Printer
   const char		*name;		// Name for title/header
 
 
-  pthread_rwlock_rdlock(&system->printers_rwlock);
-  printer = (pappl_printer_t *)cupsArrayGetFirst(system->printers);
-  pthread_rwlock_unlock(&system->printers_rwlock);
+  if (!(system->options & PAPPL_SOPTIONS_MULTI_QUEUE))
+  {
+    pthread_rwlock_rdlock(&system->printers_rwlock);
+    printer = (pappl_printer_t *)cupsArrayGetFirst(system->printers);
+    pthread_rwlock_unlock(&system->printers_rwlock);
+  }
 
   if ((system->options & PAPPL_SOPTIONS_MULTI_QUEUE) || !printer)
     name = system->name;

@@ -79,7 +79,7 @@ void
 _papplSystemConfigChanged(
     pappl_system_t *system)		// I - System
 {
-  pthread_mutex_lock(&system->config_mutex);
+  _papplMutexLock(system, config_mutex);
 
   if (system->is_running)
   {
@@ -87,7 +87,7 @@ _papplSystemConfigChanged(
     system->config_changes ++;
   }
 
-  pthread_mutex_unlock(&system->config_mutex);
+  _papplMutexUnlock(system, config_mutex);
 }
 
 
@@ -170,13 +170,6 @@ papplSystemCreate(
     return (NULL);
 
   // Initialize values...
-  pthread_rwlock_init(&system->rwlock, NULL);
-  pthread_mutex_init(&system->session_mutex, NULL);
-  pthread_mutex_init(&system->config_mutex, NULL);
-  pthread_mutex_init(&system->log_mutex, NULL);
-  pthread_mutex_init(&system->subscription_mutex, NULL);
-  pthread_cond_init(&system->subscription_cond, NULL);
-
 #if _WIN32
   options &= (pappl_soptions_t)~PAPPL_SOPTIONS_RAW_SOCKET;
 #endif // _WIN32
@@ -198,6 +191,14 @@ papplSystemCreate(
   system->admin_gid         = (gid_t)-1;
   system->auth_service      = auth_service ? strdup(auth_service) : NULL;
   system->max_subscriptions = 100;
+
+  _papplRWInit(system);
+  _papplMutexInit(system, config_mutex);
+  _papplMutexInit(system, log_mutex);
+  _papplMutexInit(system, session_mutex);
+  _papplRWInitN(system, printers_rwlock);
+  _papplMutexInit(system, subscription_mutex);
+  pthread_cond_init(&system->subscription_cond, NULL);
 
   papplSystemSetMaxClients(system, 0);
   papplSystemSetMaxImageSize(system, 0, 0, 0);
@@ -242,9 +243,9 @@ papplSystemCreate(
 
   system->log_is_syslog = !strcmp(system->log_file, "syslog");
 
-  pthread_mutex_lock(&system->log_mutex);
+  _papplMutexLock(system, log_mutex);
   _papplLogOpenNoLock(system);
-  pthread_mutex_unlock(&system->log_mutex);
+  _papplMutexUnlock(system, log_mutex);
 
   // Initialize authentication...
   if (system->auth_service && !strcmp(system->auth_service, "none"))
@@ -287,12 +288,16 @@ papplSystemDelete(
 {
   cups_len_t	i;			// Looping var
   _pappl_timer_t *t;			// Current timer
+  pappl_printer_t *p;			// Current printer
 
 
   if (!system || system->is_running)
     return;
 
   _papplSystemUnregisterDNSSDNoLock(system);
+
+  for (p = (pappl_printer_t *)cupsArrayGetFirst(system->printers); p; p = (pappl_printer_t *)cupsArrayGetNext(system->printers))
+    _papplPrinterDelete(p);
 
   cupsArrayDelete(system->printers);
 
@@ -328,7 +333,7 @@ papplSystemDelete(
   _papplSystemCleanSubscriptions(system, true);
   cupsArrayDelete(system->subscriptions);
   pthread_cond_destroy(&system->subscription_cond);
-  pthread_mutex_destroy(&system->subscription_mutex);
+  _papplMutexDestroy(system, subscription_mutex);
 
   for (t = (_pappl_timer_t *)cupsArrayGetFirst(system->timers); t; t = (_pappl_timer_t *)cupsArrayGetNext(system->timers))
   {
@@ -337,11 +342,11 @@ papplSystemDelete(
   }
   cupsArrayDelete(system->timers);
 
-  pthread_rwlock_destroy(&system->rwlock);
-  pthread_rwlock_destroy(&system->printers_rwlock);
-  pthread_mutex_destroy(&system->session_mutex);
-  pthread_mutex_destroy(&system->config_mutex);
-  pthread_mutex_destroy(&system->log_mutex);
+  _papplRWDestroy(system);
+  _papplRWDestroyN(system, printers_rwlock);
+  _papplMutexDestroy(system, session_mutex);
+  _papplMutexDestroy(system, config_mutex);
+  _papplMutexDestroy(system, log_mutex);
 
   free(system);
 }
@@ -543,7 +548,7 @@ papplSystemRun(pappl_system_t *system)	// I - System
   _papplRWUnlock(system);
 
   // Start up printers...
-  pthread_rwlock_rdlock(&system->printers_rwlock);
+  _papplRWLockReadN(system, printers_rwlock);
   for (i = 0, count = cupsArrayGetCount(system->printers); i < count; i ++)
   {
     printer = (pappl_printer_t *)cupsArrayGetElement(system->printers, i);
@@ -577,18 +582,18 @@ papplSystemRun(pappl_system_t *system)	// I - System
 	while (!printer->raw_active)
 	{
 	  _papplRWUnlock(printer);
-          pthread_rwlock_unlock(&system->printers_rwlock);
+          _papplRWUnlockN(system, printers_rwlock);
 
 	  usleep(1000);			// Wait for raw thread to start
 
-          pthread_rwlock_rdlock(&system->printers_rwlock);
+          _papplRWLockReadN(system, printers_rwlock);
 	  _papplRWLockRead(printer);
 	}
 	_papplRWUnlock(printer);
       }
     }
   }
-  pthread_rwlock_unlock(&system->printers_rwlock);
+  _papplRWUnlockN(system, printers_rwlock);
 
   // Start the USB gadget as needed...
   if ((system->options & PAPPL_SOPTIONS_USB_PRINTER) && (printer = papplSystemFindPrinter(system, NULL, system->default_printer_id, NULL)) != NULL)
@@ -626,9 +631,9 @@ papplSystemRun(pappl_system_t *system)	// I - System
     if (restart_logging)
     {
       restart_logging = false;
-      pthread_mutex_lock(&system->log_mutex);
+      _papplMutexLock(system, log_mutex);
       _papplLogOpenNoLock(system);
-      pthread_mutex_unlock(&system->log_mutex);
+      _papplMutexUnlock(system, log_mutex);
     }
 
     gettimeofday(&curtime, NULL);
@@ -719,7 +724,7 @@ papplSystemRun(pappl_system_t *system)	// I - System
       if (system->dns_sd_collision || force_dns_sd)
         _papplSystemRegisterDNSSDNoLock(system);
 
-      pthread_rwlock_rdlock(&system->printers_rwlock);
+      _papplRWLockReadN(system, printers_rwlock);
       for (i = 0, count = cupsArrayGetCount(system->printers); i < count; i ++)
       {
 	printer = (pappl_printer_t *)cupsArrayGetElement(system->printers, i);
@@ -727,7 +732,7 @@ papplSystemRun(pappl_system_t *system)	// I - System
         if (printer->dns_sd_collision || force_dns_sd)
           _papplPrinterRegisterDNSSDNoLock(printer);
       }
-      pthread_rwlock_unlock(&system->printers_rwlock);
+      _papplRWUnlockN(system, printers_rwlock);
 
       system->dns_sd_any_collision = false;
       system->dns_sd_host_changes  = dns_sd_host_changes;
@@ -735,9 +740,9 @@ papplSystemRun(pappl_system_t *system)	// I - System
 
     _papplRWUnlock(system);
 
-    pthread_mutex_lock(&system->config_mutex);
+    _papplMutexLock(system, config_mutex);
     save_changes = system->config_changes > system->save_changes;
-    pthread_mutex_unlock(&system->config_mutex);
+    _papplMutexUnlock(system, config_mutex);
 
     if (save_changes)
     {
@@ -763,7 +768,7 @@ papplSystemRun(pappl_system_t *system)	// I - System
       }
 
       // Otherwise shutdown immediately if there are no more active jobs...
-      pthread_rwlock_rdlock(&system->printers_rwlock);
+      _papplRWLockReadN(system, printers_rwlock);
       for (i = 0, count = cupsArrayGetCount(system->printers); i < count; i ++)
       {
 	printer = (pappl_printer_t *)cupsArrayGetElement(system->printers, i);
@@ -771,20 +776,18 @@ papplSystemRun(pappl_system_t *system)	// I - System
         if (printer->processing_job)
           break;
       }
-      _papplRWUnlock(system);
+      _papplRWUnlockN(system, printers_rwlock);
 
       if (i >= count)
+      {
+        _papplRWUnlock(system);
         break;
-    }
-    else
-    {
-      _papplRWUnlock(system);
+      }
     }
 
     // Run any timers...
     gettimeofday(&curtime, NULL);
 
-    _papplRWLockRead(system);
     for (timer = (_pappl_timer_t *)cupsArrayGetFirst(system->timers); timer; timer = (_pappl_timer_t *)cupsArrayGetNext(system->timers))
     {
       if (timer->next > curtime.tv_sec)
@@ -823,7 +826,7 @@ papplSystemRun(pappl_system_t *system)	// I - System
   if (system->dns_sd_name)
     _papplSystemUnregisterDNSSDNoLock(system);
 
-  pthread_rwlock_rdlock(&system->printers_rwlock);
+  _papplRWLockReadN(system, printers_rwlock);
   for (i = 0, count = cupsArrayGetCount(system->printers); i < count; i ++)
   {
     printer = (pappl_printer_t *)cupsArrayGetElement(system->printers, i);
@@ -832,15 +835,15 @@ papplSystemRun(pappl_system_t *system)	// I - System
     if (printer->dns_sd_name)
       _papplPrinterUnregisterDNSSDNoLock(printer);
   }
-  pthread_rwlock_unlock(&system->printers_rwlock);
+  _papplRWUnlockN(system, printers_rwlock);
 
   system->is_running = false;
 
   _papplRWUnlock(system);
 
-  pthread_mutex_lock(&system->config_mutex);
+  _papplMutexLock(system, config_mutex);
   save_changes = system->config_changes > system->save_changes;
-  pthread_mutex_unlock(&system->config_mutex);
+  _papplMutexUnlock(system, config_mutex);
 
   if (save_changes)
   {

@@ -68,11 +68,11 @@ _papplLocCreate(
     if ((loc = (pappl_loc_t *)calloc(1, sizeof(pappl_loc_t))) == NULL)
       return (NULL);
 
-    pthread_rwlock_init(&loc->rwlock, NULL);
-
     loc->system = system;
     loc->name   = strdup(r->language);
     loc->pairs  = cupsArrayNew((cups_array_cb_t)locpair_compare, NULL, NULL, 0, (cups_acopy_cb_t)locpair_copy, (cups_afree_cb_t)locpair_free);
+
+    _papplRWInit(loc);
 
     if (!loc->name || !loc->pairs)
     {
@@ -103,7 +103,7 @@ _papplLocCreate(
 void
 _papplLocDelete(pappl_loc_t *loc)	// I - Localization
 {
-  pthread_rwlock_destroy(&loc->rwlock);
+  _papplRWDestroy(loc);
 
   free(loc->name);
   cupsArrayDelete(loc->pairs);
@@ -308,10 +308,10 @@ _papplLocPrintf(FILE       *fp,		// I - Output file
 					// Default locale/language
     _pappl_resource_t r;		// Dummy resource
 
-    pthread_rwlock_init(&loc_default.rwlock, NULL);
-
     loc_default.name  = strdup(cupsLangGetName(lang));
     loc_default.pairs = cupsArrayNew((cups_array_cb_t)locpair_compare, NULL, NULL, 0, (cups_acopy_cb_t)locpair_copy, (cups_afree_cb_t)locpair_free);
+
+    _papplRWInit((&loc_default));
 
     memset(&r, 0, sizeof(r));
 

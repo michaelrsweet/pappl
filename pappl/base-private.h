@@ -1,7 +1,7 @@
 //
 // Private base definitions for the Printer Application Framework
 //
-// Copyright © 2019-2025 by Michael R Sweet.
+// Copyright © 2019-2026 by Michael R Sweet.
 //
 // Licensed under Apache License v2.0.  See the file "LICENSE" for more
 // information.
@@ -114,14 +114,42 @@ typedef ipp_copycb_t ipp_copy_cb_t;
 
 #  ifdef DEBUG
 #    define _PAPPL_DEBUG(...) fprintf(stderr, __VA_ARGS__)
-#    define _papplRWLockRead(obj) fprintf(stderr, "%p/%s: rdlock %p(%s)\n", (void *)pthread_self(), __func__, (void *)obj, obj->name), pthread_rwlock_rdlock(&obj->rwlock)
-#    define _papplRWLockWrite(obj) fprintf(stderr, "%p/%s: wrlock %p(%s)\n", (void *)pthread_self(), __func__, (void *)obj, obj->name), pthread_rwlock_wrlock(&obj->rwlock)
-#    define _papplRWUnlock(obj) fprintf(stderr, "%p/%s: unlock %p(%s)\n", (void *)pthread_self(), __func__, (void *)obj, obj->name), pthread_rwlock_unlock(&obj->rwlock)
+
+#    define _papplMutexDestroy(obj,which) fprintf(stderr, "%p/%s:%d: destroy %p(%s.%s)\n", (void *)pthread_self(), __func__, __LINE__, (void *)&obj->which, obj->name, #which), pthread_mutex_destroy(&obj->which)
+#    define _papplMutexInit(obj,which) fprintf(stderr, "%p/%s:%d: init %p(%s.%s)\n", (void *)pthread_self(), __func__, __LINE__, (void *)&obj->which, obj->name, #which), pthread_mutex_init(&obj->which, NULL)
+#    define _papplMutexLock(obj,which) fprintf(stderr, "%p/%s:%d: lock %p(%s.%s)\n", (void *)pthread_self(), __func__, __LINE__, (void *)&obj->which, obj->name, #which), pthread_mutex_lock(&obj->which)
+#    define _papplMutexUnlock(obj,which)  fprintf(stderr, "%p/%s:%d: unlock %p(%s.%s)\n", (void *)pthread_self(), __func__, __LINE__, (void *)&obj->which, obj->name, #which), pthread_mutex_unlock(&obj->which)
+
+#    define _papplRWDestroy(obj) fprintf(stderr, "%p/%s:%d: destroy %p(%s)\n", (void *)pthread_self(), __func__, __LINE__, (void *)obj, obj->name), pthread_rwlock_destroy(&obj->rwlock)
+#    define _papplRWInit(obj) fprintf(stderr, "%p/%s:%d: init %p(%s)\n", (void *)pthread_self(), __func__, __LINE__, (void *)obj, obj->name), pthread_rwlock_init(&obj->rwlock, NULL)
+#    define _papplRWLockRead(obj) fprintf(stderr, "%p/%s:%d: rdlock %p(%s)\n", (void *)pthread_self(), __func__, __LINE__, (void *)obj, obj->name), pthread_rwlock_rdlock(&obj->rwlock)
+#    define _papplRWLockWrite(obj) fprintf(stderr, "%p/%s:%d: wrlock %p(%s)\n", (void *)pthread_self(), __func__, __LINE__, (void *)obj, obj->name), pthread_rwlock_wrlock(&obj->rwlock)
+#    define _papplRWUnlock(obj) fprintf(stderr, "%p/%s:%d: unlock %p(%s)\n", (void *)pthread_self(), __func__, __LINE__, (void *)obj, obj->name), pthread_rwlock_unlock(&obj->rwlock)
+
+#    define _papplRWDestroyN(obj,which) fprintf(stderr, "%p/%s:%d: destroy %p(%s.%s)\n", (void *)pthread_self(), __func__, __LINE__, (void *)&obj->which, obj->name, #which), pthread_rwlock_destroy(&obj->which)
+#    define _papplRWInitN(obj,which) fprintf(stderr, "%p/%s:%d: init %p(%s.%s)\n", (void *)pthread_self(), __func__, __LINE__, (void *)&obj->which, obj->name, #which), pthread_rwlock_init(&obj->which, NULL)
+#    define _papplRWLockReadN(obj,which) fprintf(stderr, "%p/%s:%d: rdlock %p(%s.%s)\n", (void *)pthread_self(), __func__, __LINE__, (void *)&obj->which, obj->name, #which), pthread_rwlock_rdlock(&obj->which)
+#    define _papplRWLockWriteN(obj,which) fprintf(stderr, "%p/%s:%d: wrlock %p(%s.%s)\n", (void *)pthread_self(), __func__, __LINE__, (void *)&obj->which, obj->name, #which), pthread_rwlock_wrlock(&obj->which)
+#    define _papplRWUnlockN(obj,which) fprintf(stderr, "%p/%s:%d: unlock %p(%s.%s)\n", (void *)pthread_self(), __func__, __LINE__, (void *)&obj->which, obj->name, #which), pthread_rwlock_unlock(&obj->which)
 #  else
 #    define _PAPPL_DEBUG(...)
+
+#    define _papplMutexDestroy(obj,which) pthread_mutex_destroy(&obj->which)
+#    define _papplMutexInit(obj,which) pthread_mutex_init(&obj->which, NULL)
+#    define _papplMutexLock(obj,which) pthread_mutex_lock(&obj->which)
+#    define _papplMutexUnlock(obj,which) pthread_mutex_unlock(&obj->which)
+
+#    define _papplRWLockDestroy(obj) pthread_rwlock_destroy(&obj->rwlock)
+#    define _papplRWLockInit(obj) pthread_rwlock_init(&obj->rwlock, NULL)
 #    define _papplRWLockRead(obj) pthread_rwlock_rdlock(&obj->rwlock)
 #    define _papplRWLockWrite(obj) pthread_rwlock_wrlock(&obj->rwlock)
 #    define _papplRWUnlock(obj) pthread_rwlock_unlock(&obj->rwlock)
+
+#    define _papplRWLockDestroyN(obj,which) pthread_rwlock_destroy(&obj->which)
+#    define _papplRWLockInitN(obj,which) pthread_rwlock_init(&obj->which, NULL)
+#    define _papplRWLockReadN(obj,which) pthread_rwlock_rdlock(&obj->which)
+#    define _papplRWLockWriteN(obj,which) pthread_rwlock_wrlock(&obj->which)
+#    define _papplRWUnlockN(obj,which) pthread_rwlock_unlock(&obj->which)
 #  endif // DEBUG
 
 #  define _PAPPL_LOC(s) s

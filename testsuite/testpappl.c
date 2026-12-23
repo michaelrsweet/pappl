@@ -234,7 +234,7 @@ main(int  argc,				// I - Number of command-line arguments
 					// Device URI for printers
   pappl_soptions_t	soptions = PAPPL_SOPTIONS_MULTI_QUEUE | PAPPL_SOPTIONS_WEB_INTERFACE | PAPPL_SOPTIONS_WEB_LOG | PAPPL_SOPTIONS_WEB_NETWORK | PAPPL_SOPTIONS_WEB_SECURITY | PAPPL_SOPTIONS_WEB_TLS | PAPPL_SOPTIONS_RAW_SOCKET;
 					// System options
-  pappl_system_t	*system;	// System
+  pappl_system_t	*system = NULL;	// System
 #ifdef __APPLE__
   pthread_t		sysid;		// System thread ID
 #endif // __APPLE__
@@ -842,6 +842,8 @@ main(int  argc,				// I - Number of command-line arguments
   done:
 
   // Free memory before exiting to make ASAN happy on Linux...
+  papplSystemDelete(system);
+
   cupsArrayDelete(testdata.names);
   cupsArrayDelete(models);
 

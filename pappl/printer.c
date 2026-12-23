@@ -348,8 +348,6 @@ papplPrinterCreate(
 #endif // HAVE_STATFS
 
   // Initialize printer structure and attributes...
-  pthread_rwlock_init(&printer->rwlock, NULL);
-
   printer->system             = system;
   printer->name               = strdup(printer_name);
   printer->dns_sd_name        = strdup(printer_name);
@@ -374,6 +372,8 @@ papplPrinterCreate(
   printer->max_completed_jobs = 100;
   printer->usb_vendor_id      = 0x1209;	// See <https://pid.codes>
   printer->usb_product_id     = 0x8011;
+
+  _papplRWInit(printer);
 
   if (!printer->name || !printer->dns_sd_name || !printer->resource || (device_id && !printer->device_id) || !printer->device_uri || !printer->driver_name || !printer->attrs)
   {
@@ -725,6 +725,8 @@ _papplPrinterDelete(
   cupsArrayDelete(printer->all_jobs);
 
   // Free memory...
+  _papplRWDestroy(printer);
+
   free(printer->name);
   free(printer->dns_sd_name);
   free(printer->location);
@@ -741,8 +743,6 @@ _papplPrinterDelete(
   ippDelete(printer->attrs);
 
   cupsArrayDelete(printer->links);
-
-  pthread_rwlock_destroy(&printer->rwlock);
 
   free(printer);
 }
@@ -766,11 +766,17 @@ papplPrinterDelete(
   // Deliver delete event...
   papplSystemAddEvent(system, printer, NULL, PAPPL_EVENT_PRINTER_DELETED | PAPPL_EVENT_SYSTEM_CONFIG_CHANGED, NULL);
 
-  // Remove the printer from the system object...
+  // Clear the default printer ID if it is this printer...
   _papplRWLockWrite(system);
+
+  if (system->default_printer_id == printer->printer_id)
+    system->default_printer_id = 0;
+
+  // Remove the printer from the system object...
   pthread_rwlock_wrlock(&system->printers_rwlock);
   cupsArrayRemove(system->printers, printer);
   pthread_rwlock_unlock(&system->printers_rwlock);
+
   _papplRWUnlock(system);
 
   _papplPrinterDelete(printer);

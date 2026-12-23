@@ -153,8 +153,6 @@ _papplJobCreate(
     return (NULL);
   }
 
-  pthread_rwlock_init(&job->rwlock, NULL);
-
   job->attrs    = ippNew();
   job->fd       = -1;
   job->name     = job_name ? strdup(job_name) : NULL;
@@ -165,6 +163,8 @@ _papplJobCreate(
   job->system   = printer->system;
   job->created  = time(NULL);
   job->copies   = 1;
+
+  _papplRWInit(job);
 
   if (attrs)
   {
@@ -298,7 +298,7 @@ _papplJobDelete(pappl_job_t *job)	// I - Job
     _papplJobRemoveFile(job);
 
   // Free the rest of the job...
-  pthread_rwlock_destroy(&job->rwlock);
+  _papplRWDestroy(job);
 
   ippDelete(job->attrs);
 
@@ -1173,7 +1173,9 @@ papplSystemCleanJobs(
       clean_time = next_time;
   }
 
-  system->clean_time = clean_time;
-
   pthread_rwlock_unlock(&system->printers_rwlock);
+
+  _papplRWLockWrite(system);
+  system->clean_time = clean_time;
+  _papplRWUnlock(system);
 }

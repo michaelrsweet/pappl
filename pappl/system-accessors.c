@@ -805,9 +805,9 @@ papplSystemGetLogLevel(
 
   if (system)
   {
-    pthread_mutex_lock(&system->log_mutex);
+    _papplMutexLock(system, log_mutex);
     ret = system->log_level;
-    pthread_mutex_unlock(&system->log_mutex);
+    _papplMutexUnlock(system, log_mutex);
   }
 
   return (ret);
@@ -903,9 +903,9 @@ papplSystemGetMaxLogSize(
 
   if (system)
   {
-    pthread_mutex_lock(&system->log_mutex);
+    _papplMutexLock(system, log_mutex);
     ret = system->log_max_size;
-    pthread_mutex_unlock(&system->log_mutex);
+    _papplMutexUnlock(system, log_mutex);
   }
 
   return (ret);
@@ -1171,7 +1171,7 @@ papplSystemGetSessionKey(
 
   if (system && buffer && bufsize > 0)
   {
-    pthread_mutex_lock(&system->session_mutex);
+    _papplMutexLock(system, session_mutex);
     if ((curtime - system->session_time) > 86400)
     {
       // Lock for updating the session key with random data...
@@ -1181,7 +1181,7 @@ papplSystemGetSessionKey(
 
     papplCopyString(buffer, system->session_key, bufsize);
 
-    pthread_mutex_unlock(&system->session_mutex);
+    _papplMutexUnlock(system, session_mutex);
   }
   else if (buffer)
   {
@@ -2049,13 +2049,13 @@ papplSystemSetLogLevel(
 {
   if (system)
   {
-    pthread_mutex_lock(&system->log_mutex);
+    _papplMutexLock(system, log_mutex);
 
     system->log_level = loglevel;
 
     _papplSystemConfigChanged(system);
 
-    pthread_mutex_unlock(&system->log_mutex);
+    _papplMutexUnlock(system, log_mutex);
   }
 }
 
@@ -2222,13 +2222,13 @@ papplSystemSetMaxLogSize(
 {
   if (system)
   {
-    pthread_mutex_lock(&system->log_mutex);
+    _papplMutexLock(system, log_mutex);
 
     system->log_max_size = maxsize;
 
     _papplSystemConfigChanged(system);
 
-    pthread_mutex_unlock(&system->log_mutex);
+    _papplMutexUnlock(system, log_mutex);
   }
 }
 

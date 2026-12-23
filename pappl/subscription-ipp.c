@@ -1,7 +1,7 @@
 //
 // IPP subscription processing for the Printer Application Framework
 //
-// Copyright © 2022-2024 by Michael R Sweet.
+// Copyright © 2022-2026 by Michael R Sweet.
 //
 // Licensed under Apache License v2.0.  See the file "LICENSE" for more
 // information.
@@ -437,9 +437,9 @@ _papplSubscriptionIPPGetNotifications(
       timeout.tv_sec  = curtime.tv_sec + 30;
       timeout.tv_nsec = curtime.tv_usec * 1000;
 
-      pthread_mutex_lock(&client->system->subscription_mutex);
+      _papplMutexLock(client->system, subscription_mutex);
       pthread_cond_timedwait(&client->system->subscription_cond, &client->system->subscription_mutex, &timeout);
-      pthread_mutex_unlock(&client->system->subscription_mutex);
+      _papplMutexUnlock(client->system, subscription_mutex);
 
       papplLogClient(client, PAPPL_LOGLEVEL_DEBUG, "Done waiting for events.");
 

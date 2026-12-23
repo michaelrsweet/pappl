@@ -1,7 +1,7 @@
 //
 // System event subscription functions for the Printer Application Framework
 //
-// Copyright © 2022-2025 by Michael R Sweet.
+// Copyright © 2022-2026 by Michael R Sweet.
 //
 // Licensed under Apache License v2.0.  See the file "LICENSE" for more
 // information.
@@ -100,8 +100,6 @@ papplSubscriptionCreate(
   if ((sub = (pappl_subscription_t *)calloc(1, sizeof(pappl_subscription_t))) == NULL)
     return (NULL);
 
-  pthread_rwlock_init(&sub->rwlock, NULL);
-
   sub->printer         = printer;
   sub->job             = job;
   sub->subscription_id = sub_id;
@@ -119,6 +117,8 @@ papplSubscriptionCreate(
 #ifdef DEBUG
   snprintf(sub->name, sizeof(sub->name), "sub%d", sub_id);
 #endif // DEBUG
+
+  _papplRWInit(sub);
 
   if (!_papplSystemAddSubscription(system, sub, sub_id))
   {
@@ -165,7 +165,7 @@ _papplSubscriptionDelete(
   cupsArrayDelete(sub->events);
 
   _papplRWUnlock(sub);
-  pthread_rwlock_destroy(&sub->rwlock);
+  _papplRWDestroy(sub);
 
   free(sub);
 }

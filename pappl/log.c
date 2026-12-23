@@ -97,9 +97,9 @@ papplLog(pappl_system_t   *system,	// I - System
   else
 #endif // !_WIN32
   {
-    pthread_mutex_lock(&system->log_mutex);
+    _papplMutexLock(system, log_mutex);
     write_log_no_lock(system, level, message, ap);
-    pthread_mutex_unlock(&system->log_mutex);
+    _papplMutexUnlock(system, log_mutex);
   }
 
   va_end(ap);
@@ -209,9 +209,9 @@ papplLogClient(
   else
 #endif // !_WIN32
   {
-    pthread_mutex_lock(&system->log_mutex);
+    _papplMutexLock(system, log_mutex);
     write_log_no_lock(system, level, cmessage, ap);
-    pthread_mutex_unlock(&system->log_mutex);
+    _papplMutexUnlock(system, log_mutex);
   }
 
   va_end(ap);
@@ -288,9 +288,9 @@ papplLogJob(
   else
 #endif // !_WIN32
   {
-    pthread_mutex_lock(&system->log_mutex);
+    _papplMutexLock(system, log_mutex);
     write_log_no_lock(system, level, jmessage, ap);
-    pthread_mutex_unlock(&system->log_mutex);
+    _papplMutexUnlock(system, log_mutex);
   }
 
   va_end(ap);
@@ -418,9 +418,9 @@ papplLogPrinter(
   else
 #endif // !_WIN32
   {
-    pthread_mutex_lock(&system->log_mutex);
+    _papplMutexLock(system, log_mutex);
     write_log_no_lock(system, level, pmessage, ap);
-    pthread_mutex_unlock(&system->log_mutex);
+    _papplMutexUnlock(system, log_mutex);
   }
 
   va_end(ap);

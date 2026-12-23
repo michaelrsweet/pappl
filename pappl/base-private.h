@@ -139,14 +139,14 @@ typedef ipp_copycb_t ipp_copy_cb_t;
 #    define _papplMutexLock(obj,which) pthread_mutex_lock(&obj->which)
 #    define _papplMutexUnlock(obj,which) pthread_mutex_unlock(&obj->which)
 
-#    define _papplRWLockDestroy(obj) pthread_rwlock_destroy(&obj->rwlock)
-#    define _papplRWLockInit(obj) pthread_rwlock_init(&obj->rwlock, NULL)
+#    define _papplRWDestroy(obj) pthread_rwlock_destroy(&obj->rwlock)
+#    define _papplRWInit(obj) pthread_rwlock_init(&obj->rwlock, NULL)
 #    define _papplRWLockRead(obj) pthread_rwlock_rdlock(&obj->rwlock)
 #    define _papplRWLockWrite(obj) pthread_rwlock_wrlock(&obj->rwlock)
 #    define _papplRWUnlock(obj) pthread_rwlock_unlock(&obj->rwlock)
 
-#    define _papplRWLockDestroyN(obj,which) pthread_rwlock_destroy(&obj->which)
-#    define _papplRWLockInitN(obj,which) pthread_rwlock_init(&obj->which, NULL)
+#    define _papplRWDestroyN(obj,which) pthread_rwlock_destroy(&obj->which)
+#    define _papplRWInitN(obj,which) pthread_rwlock_init(&obj->which, NULL)
 #    define _papplRWLockReadN(obj,which) pthread_rwlock_rdlock(&obj->which)
 #    define _papplRWLockWriteN(obj,which) pthread_rwlock_wrlock(&obj->which)
 #    define _papplRWUnlockN(obj,which) pthread_rwlock_unlock(&obj->which)

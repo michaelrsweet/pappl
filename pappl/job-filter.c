@@ -86,7 +86,9 @@ papplJobFilterImage(
     bool		smoothing)	// I - `true` to smooth/interpolate the image, `false` for nearest-neighbor sampling
 {
   pappl_pr_driver_data_t driver_data;	// Printer driver data
-  cups_page_header_t	*header;	// Page header
+  cups_page_header_t	*header,	// Page header
+			saved_header;	// Saved default raster header
+  bool			ret = false;	// Return value
   const unsigned char	*dither;	// Dither line
   int			ileft,		// Imageable left margin
 			itop,		// Imageable top margin
@@ -353,10 +355,16 @@ papplJobFilterImage(
 
   papplPrinterGetDriverData(papplJobGetPrinter(job), &driver_data);
 
-  if (depth > 1)
-    header = &options->header;
-  else
-    header = &options->mono_header;
+  // Grayscale images use the monochrome raster header.  Drivers size and
+  // format each line from options->header (the documented rwriteline
+  // contract), so make options->header describe the page we are sending and
+  // restore the default header before returning...
+  saved_header = options->header;
+
+  if (depth == 1)
+    options->header = options->mono_header;
+
+  header = &options->header;
 
   if ((line = malloc(header->cupsBytesPerLine)) == NULL)
   {
@@ -587,17 +595,16 @@ papplJobFilterImage(
     papplJobSetImpressionsCompleted(job, 1);
   }
 
-  // Free memory and return...
-  free(line);
+  ret = true;
 
-  return (true);
-
-  // Abort the job...
+  // Free memory, restore the default raster header, and return...
   abort_job:
 
   free(line);
 
-  return (false);
+  options->header = saved_header;
+
+  return (ret);
 }
 
 

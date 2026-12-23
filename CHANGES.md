@@ -30,6 +30,7 @@ v1.4.14 - YYYY-MM-DD
   to contact the device (Issue #469)
 - Fixed HTTP timeout handling of in-progress jobs (Issue #474)
 - Fixed the URL for the "Cancel All Jobs" button (Issue #478)
+- Fixed `papplLocGetString` crashing with a `NULL` key string (Issue #486)
 - Fixed Send-Document requests against closed jobs.
 - Fixed SNMP supply levels for out-of-range values.
 

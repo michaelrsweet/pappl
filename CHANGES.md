@@ -18,6 +18,7 @@ v1.4.14 - YYYY-MM-DD
   did was set the system hostname (Issue #460)
 - Updated signal shutdown handling to force a shutdown within 9 seconds and
   reflect the signal shutdown in `papplSystemIsShutdown` (Issue #470)
+- Updated `papplPrinterGetDriverAttributes` to return a deep copy (Issue #484)
 - Fixed listener throttling (Issue #457)
 - Fixed Send-Document requests containing an empty document (Issue #458)
 - Fixed job-hold-until support (Issue #459)

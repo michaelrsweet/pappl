@@ -43,7 +43,7 @@ papplPrinterGetDriverAttributes(
   _papplRWLockRead(printer);
 
   attrs = ippNew();
-  ippCopyAttributes(attrs, printer->driver_attrs, 1, NULL, NULL);
+  ippCopyAttributes(attrs, printer->driver_attrs, /*quickcopy*/false, /*cb*/NULL, /*context*/NULL);
 
   _papplRWUnlock(printer);
 

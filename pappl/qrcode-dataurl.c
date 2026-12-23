@@ -231,6 +231,8 @@ _papplMakeDataURL(_pappl_bb_t *qrcode)	// I - QR code bitmap
     goto error;
   }
 
+  deflateEnd(&zstream);
+
   // Add the length word and CRC...
   pngptr = (unsigned char *)zstream.next_out;
 

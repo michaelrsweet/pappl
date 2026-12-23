@@ -218,7 +218,7 @@ papplLocGetString(pappl_loc_t *loc,	// I - Localization data
 
 
   // Range check input...
-  if (!loc)
+  if (!loc || !key)
     return (key);
 
   // Look up the key...

@@ -746,6 +746,14 @@ _papplClientRun(
   int first_time = 1;			// First time request?
 
 
+  // See if the client is allowed to connect...
+  if (!_papplSystemCheckAccess(client->system, httpGetAddress(client->http), client->hostname, sizeof(client->hostname)))
+  {
+    papplLogClient(client, PAPPL_LOGLEVEL_INFO, "Connection from '%s' refused.", client->hostname);
+    _papplClientDelete(client);
+    return (NULL);
+  }
+
   // Loop until we are out of requests or timeout (30 seconds)...
   while (httpWait(client->http, 30000))
   {

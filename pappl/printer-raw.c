@@ -151,8 +151,18 @@ _papplPrinterRunRaw(
             continue;
           }
 
+	  // See if the client is allowed to connect...
+	  httpAddrGetString(&sockaddr, buffer, sizeof(buffer));
+
+	  if (!_papplSystemCheckAccess(printer->system, &sockaddr, buffer, sizeof(buffer)))
+	  {
+	    papplLogPrinter(printer, PAPPL_LOGLEVEL_INFO, "Socket print connection from '%s' refused.", buffer);
+	    close(sock);
+	    continue;
+	  }
+
 	  // Create a new job with default attributes...
-	  papplLogPrinter(printer, PAPPL_LOGLEVEL_INFO, "Accepted socket print connection from '%s'.", httpAddrGetString(&sockaddr, buffer, sizeof(buffer)));
+	  papplLogPrinter(printer, PAPPL_LOGLEVEL_INFO, "Accepted socket print connection from '%s'.", buffer);
           if ((job = _papplJobCreate(printer, 0, "guest", "Untitled", NULL)) == NULL)
           {
             close(sock);

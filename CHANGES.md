@@ -20,6 +20,8 @@ Changes in v2.0b1 (YYYY-MM-DD)
   to Get-Printer-Attributes responses.
 - Added `papplSystemAddListenerFd` API to add a listener socket from launchd or
   systemd.
+- Added `papplSystemSetAccessCallback` API to allow or deny client connections
+  (Issue #479)
 - Updated `papplDeviceOpen` and `pappl_devopen_cb_t` to accept a `pappl_job_t`
   pointer instead of just the job name string.
 - Updated APIs to use `size_t` for counts instead of `int`, for compatibility

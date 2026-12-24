@@ -1764,6 +1764,46 @@ papplSystemRemoveTimerCallback(
 
 
 //
+// 'papplSystemSetAccessCallback()' - Set the client access callback.
+//
+// This function sets a callback that allows or denies incoming client
+// connections, including raw socket print connections.  The callback receives
+// the client address and host name and returns `true` to allow the connection
+// or `false` to close it before any request is read, for example:
+//
+// ```
+// bool my_access_cb(pappl_system_t *system, const http_addr_t *addr, const char *hostname, void *cbdata) {
+// ...
+// }
+// ```
+//
+// The "lookups" argument controls the host name that is passed to the
+// callback: `PAPPL_HLOOKUP_OFF` uses the numeric address, `PAPPL_HLOOKUP_ON`
+// looks up the host name for the address, and `PAPPL_HLOOKUP_DOUBLE` also
+// verifies that the host name resolves back to the address, using the numeric
+// address otherwise.
+//
+// > Note: The access callback can only be set prior to calling
+// > @link papplSystemRun@.
+//
+
+void
+papplSystemSetAccessCallback(
+    pappl_system_t    *system,		// I - System
+    pappl_hlookup_t   lookups,		// I - Host name lookups
+    pappl_access_cb_t access_cb,	// I - Callback function or `NULL` for none
+    void              *access_cbdata)	// I - Callback data
+{
+  if (system && !system->is_running)
+  {
+    system->access_lookups = lookups;
+    system->access_cb      = access_cb;
+    system->access_cbdata  = access_cbdata;
+  }
+}
+
+
+//
 // 'papplSystemSetAdminGroup()' - Set the administrative group.
 //
 // This function sets the group name used for administrative requests such as

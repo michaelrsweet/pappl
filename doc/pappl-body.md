@@ -279,6 +279,8 @@ The `papplSystemGet` functions get various system values:
 
 Similarly, the `papplSystemSet` functions set various system values:
 
+- [`papplSystemSetAccessCallback`](@@): Sets a callback that allows or denies
+  client connections by address and host name,
 - [`papplSystemSetAdminGroup`](@@): Sets the administrative group name,
 - [`papplSystemSetContact`](@@): Sets the contact information for the system,
 - [`papplSystemSetDefaultPrinterID`](@@): Sets the ID number of the default

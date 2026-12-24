@@ -270,6 +270,7 @@ papplSystemRemoveTimerCallback
 papplSystemRun
 papplSystemRunExtCommand
 papplSystemSaveState
+papplSystemSetAccessCallback
 papplSystemSetAdminGroup
 papplSystemSetAuthCallback
 papplSystemSetContact

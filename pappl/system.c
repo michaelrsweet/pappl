@@ -73,6 +73,56 @@ _papplSystemAddPrinterIcons(
 
 
 //
+// '_papplSystemCheckAccess()' - Check whether a client connection is allowed.
+//
+// The "hostname" buffer contains the numeric address on input and is updated
+// with the host name when lookups are enabled for network clients.
+//
+
+bool					// O - `true` to allow, `false` to deny
+_papplSystemCheckAccess(
+    pappl_system_t    *system,		// I - System
+    const http_addr_t *addr,		// I - Client address
+    char              *hostname,	// IO - Client host name
+    size_t            hostsize)		// I - Size of host name buffer
+{
+#if _WIN32
+  if (system->access_lookups != PAPPL_HLOOKUP_OFF)
+#else
+  if (system->access_lookups != PAPPL_HLOOKUP_OFF && addr->addr.sa_family != AF_LOCAL)
+#endif // _WIN32
+  {
+    httpAddrLookup(addr, hostname, (cups_len_t)hostsize);
+
+    if (system->access_lookups == PAPPL_HLOOKUP_DOUBLE)
+    {
+      // Only use the host name if it resolves back to the client address...
+      http_addrlist_t	*addrlist,	// Addresses for host name
+			*current;	// Current address
+
+      addrlist = httpAddrGetList(hostname, AF_UNSPEC, NULL);
+
+      for (current = addrlist; current; current = current->next)
+      {
+        if (httpAddrIsEqual(addr, &current->addr))
+          break;
+      }
+
+      httpAddrFreeList(addrlist);
+
+      if (!current)
+        httpAddrGetString(addr, hostname, hostsize);
+    }
+  }
+
+  if (system->access_cb)
+    return ((system->access_cb)(system, addr, hostname, system->access_cbdata));
+  else
+    return (true);
+}
+
+
+//
 // '_papplSystemConfigChanged()' - Mark the system configuration as changed.
 //
 
@@ -756,11 +806,15 @@ papplSystemRun(pappl_system_t *system)	// I - System
 	{
 	  if ((client = _papplClientCreate(system, (int)system->listeners[i].fd)) != NULL)
 	  {
+	    cups_thread_t	tid;	// Client thread
+
 	    cupsMutexLock(&system->clients_mutex);
 	    system->num_clients ++;
 	    cupsMutexUnlock(&system->clients_mutex);
 
-	    if ((client->thread_id = cupsThreadCreate((void *(*)(void *))_papplClientRun, client)) == CUPS_THREAD_INVALID)
+	    // Don't use the client after the thread starts since it may already
+	    // have been freed...
+	    if ((tid = cupsThreadCreate((void *(*)(void *))_papplClientRun, client)) == CUPS_THREAD_INVALID)
 	    {
 	      // Unable to create client thread...
 	      papplLog(system, PAPPL_LOGLEVEL_ERROR, "Unable to create client thread: %s", strerror(errno));
@@ -768,7 +822,7 @@ papplSystemRun(pappl_system_t *system)	// I - System
 	    }
 	    else
 	    {
-	      cupsThreadDetach(client->thread_id);
+	      cupsThreadDetach(tid);
 	    }
 	  }
 	}

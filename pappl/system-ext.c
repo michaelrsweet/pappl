@@ -66,7 +66,7 @@ papplSystemAddExtCommandPath(
     pappl_system_t *system,		// I - System
     const char     *path)		// I - File or directory name to add
 {
-  if (system && !system->is_running && !path)
+  if (system && !system->is_running && path)
   {
     if (!system->ext_readexec)
       system->ext_readexec = cupsArrayNewStrings(NULL, '\0');
@@ -89,7 +89,7 @@ papplSystemAddExtReadOnlyPath(
     pappl_system_t *system,		// I - System
     const char     *path)		// I - File or directory name to add
 {
-  if (system && !system->is_running && !path)
+  if (system && !system->is_running && path)
   {
     if (!system->ext_readonly)
       system->ext_readonly = cupsArrayNewStrings(NULL, '\0');
@@ -113,7 +113,7 @@ papplSystemAddExtReadWritePath(
     pappl_system_t *system,		// I - System
     const char     *path)		// I - File or directory name to add
 {
-  if (system && !system->is_running && !path)
+  if (system && !system->is_running && path)
   {
     if (!system->ext_readwrite)
       system->ext_readwrite = cupsArrayNewStrings(NULL, '\0');

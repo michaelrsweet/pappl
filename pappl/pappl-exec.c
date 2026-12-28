@@ -333,7 +333,7 @@ main(int  argc,				// I - Number of command-line arguments
     else if ((grp = getgrnam(group)) == NULL)
     {
       // Group not found...
-      _papplLocPrintf(stderr, _PAPPL_LOC("pappl-exec: Group '%s' not found."), user);
+      _papplLocPrintf(stderr, _PAPPL_LOC("pappl-exec: Group '%s' not found."), group);
       return (1);
     }
     else
@@ -348,12 +348,12 @@ main(int  argc,				// I - Number of command-line arguments
   load_profile(program_args, allow_networking, read_exec, read_only, read_write);
 
 #if !_WIN32
-  // Change user/group as needed...
+  // Change group/user as needed (setgid must precede setuid)...
+  if (gid)
+    setgid(gid);
+
   if (uid)
     setuid(uid);
-
-  if (gid)
-    setgid(uid);
 #endif // !_WIN32
 
   // Execute the program...

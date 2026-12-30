@@ -3,7 +3,7 @@ name: Implement a Feature
 about: Realize an idea for this project
 title: ''
 labels: enhancement
-assignees: ''
+assignees: 'michaelrsweet'
 
 ---
 

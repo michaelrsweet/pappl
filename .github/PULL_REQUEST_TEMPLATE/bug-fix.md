@@ -3,7 +3,7 @@ name: Bug Fix
 about: Fix a problem
 title: ''
 labels: bug
-assignees: ''
+assignees: 'michaelrsweet'
 
 ---
 
